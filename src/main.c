@@ -27,9 +27,6 @@
 struct Context ctx = {0};
 
 int main() {
-  // Change cwd to where "src" directory located (since launching the executable always from the directory where its located)
-  CHDIR("../../..");
-
   const int initWidth = 1600;
   const int initHeight = 900;
 

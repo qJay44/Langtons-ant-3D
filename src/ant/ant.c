@@ -21,7 +21,7 @@ Ant antCreateDefault() {
 }
 
 static void antMove(Ant* self) {
-  assert(self && grid.size);
+  assert(self && grid.dsize);
 
   self->pos = ivec3s_add(self->pos, self->dir);
   self->steps++;

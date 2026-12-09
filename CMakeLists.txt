@@ -22,7 +22,7 @@ target_include_directories(GLAD PUBLIC ${GLAD_PATH}/include)
 file(GLOB_RECURSE SOURCES ${PROJECT_SOURCE_DIR}/src/*.c ${FAST_OBJ_PATH}/fast_obj.c)
 add_executable(${PROJECT_NAME} ${SOURCES})
 
-target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wuninitialized -Wextra -Wmaybe-uninitialized)
+target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra)
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/src/pch.h)
 

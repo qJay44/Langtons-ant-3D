@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "../engine/mesh/mesh.h"
+#include "cglm/struct/vec3-ext.h"
 #include "cglm/types-struct.h"
 
 typedef struct {
@@ -50,12 +51,12 @@ void gridInit(GLsizei dsize) {
 }
 
 u8 gridGetVoxel(ivec3s coord) {
-  assert(grid.data && coord.x > 0 && coord.y > 0 coord.z > 0);
+  assert(grid.data && coord.x >= 0 && coord.y >= 0 && coord.z >= 0);
   return grid.data[coord.x + (coord.y + coord.z * grid.dsize) * grid.dsize];
 }
 
 void gridSetVoxel(ivec3s coord, u8 state) {
-  assert(grid.data && coord.x > 0 && coord.y > 0 coord.z > 0);
+  assert(grid.data && coord.x >= 0 && coord.y >= 0 && coord.z >= 0);
   grid.data[coord.x + (coord.y + coord.z * grid.dsize) * grid.dsize] = state;
 }
 
