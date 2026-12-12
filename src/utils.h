@@ -1,0 +1,165 @@
+#ifndef UTILS_H
+#define UTILS_H
+
+#include "cglm/types-struct.h"
+#include "cglm/util.h"
+
+#define _LOG_CLR_RED    "\033[31m"
+#define _LOG_CLR_YELLOW "\033[33m"
+#define _LOG_CLR_CYAN   "\033[36m"
+#define _LOG_CLR_GRAY   "\033[90m"
+#define _LOG_CLR_WHITE  "\033[97m"
+#define _LOG_CLR_RESET  "\033[0m"
+
+#define LOG_ERROR(msg)                                                         \
+  do {                                                                         \
+    fprintf(                                                                   \
+      stderr,                                                                  \
+      _LOG_CLR_RED "[LOG_ERROR]" _LOG_CLR_RESET                                \
+                   " Error in [%s:%d (%s)]: \n\nMessage: %s\n",                \
+      __FILE__,                                                                \
+      __LINE__,                                                                \
+      __func__,                                                                \
+      msg);                                                                    \
+    exit(EXIT_FAILURE);                                                        \
+  } while (0)
+
+#define LOG_ERRORf(fmt, ...)                                                   \
+  do {                                                                         \
+    fprintf(                                                                   \
+        stderr,                                                                \
+        _LOG_CLR_RED "[LOG_ERROR]" _LOG_CLR_RESET                              \
+                     " Error in [%s:%d (%s)]: \n\nMessage: " fmt "\n",         \
+        __FILE__,                                                              \
+        __LINE__,                                                              \
+        __func__,                                                              \
+        __VA_ARGS__);                                                          \
+    exit(EXIT_FAILURE);                                                        \
+  } while (0)
+
+#define _LOG_PRINT(clr, tag, msg) \
+  fprintf(stdout, clr "[%s]" _LOG_CLR_RESET " %s\n", tag, msg);
+
+#define _LOG_PRINTf(clr, tag, fmt, ...) \
+  fprintf(stdout, clr "[%s]" _LOG_CLR_RESET " " fmt "\n", tag, __VA_ARGS__);
+
+#define LOG_INFO(msg) _LOG_PRINT(_LOG_CLR_WHITE, "INFO", msg)
+#define LOG_INFOf(fmt, ...) _LOG_PRINTf(_LOG_CLR_WHITE, "INFO", fmt, __VA_ARGS__)
+
+#define LOG_WARNING(msg) _LOG_PRINT(_LOG_CLR_YELLOW, "WARNING", msg)
+#define LOG_WARNINGf(fmt, ...) _LOG_PRINTf(_LOG_CLR_YELLOW, "WARNING", fmt, __VA_ARGS__)
+
+#ifdef NDEBUG
+
+#define LOG_DEBUG(msg)                                   \
+  do {                                                   \
+    if (0) {fprintf(stdout, "\n[LOG_DEBUG] " msg "\n");} \
+  } while (0)                                            \
+
+#define LOG_DEBUGf(fmt, ...)                                          \
+  do {                                                                \
+    if (0) {fprintf(stdout, "\n[LOG_DEBUG] " fmt "\n", __VA_ARGS__);} \
+  } while (0)                                                         \
+
+#else
+
+#define LOG_DEBUG(msg) _LOG_PRINT(_LOG_CLR_CYAN, "DEGUG", msg)
+#define LOG_DEBUGf(fmt, ...) _LOG_PRINTf(_LOG_CLR_CYAN, "DEBUG", fmt, __VA_ARGS__)
+
+#define PRINT_IVEC3S(v)                                                        \
+  do {                                                                         \
+    printf("[%s] = [%d, %d, %d]\n", #v, v.x, v.y, v.z);                        \
+  } while (0);
+
+#define PRINT_IVEC2S(v)                                                        \
+  do {                                                                         \
+    printf("[%s] = [%d, %d]\n", #v, v.x, v.y);                                 \
+  } while (0);
+
+#define PRINT_VEC2S(v)                                                         \
+  do {                                                                         \
+    printf("[%s] = [%.2f, %.2f]\n", #v, v.x, v.y);                             \
+  } while (0);
+
+#endif // NDEBUG
+
+#define MIN(a, b) (((a) < (b)) ? (a) : (b))
+#define MAX(a, b) (((a) > (b)) ? (a) : (b))
+
+CGLM_INLINE ivec3s ivec3s_add(ivec3s a, ivec3s b) {
+  return (ivec3s){{
+    a.x + b.x,
+    a.y + b.y,
+    a.z + b.z
+  }};
+}
+
+CGLM_INLINE ivec3s ivec3s_sub(ivec3s a, ivec3s b) {
+  return (ivec3s){{
+    a.x - b.x,
+    a.y - b.y,
+    a.z - b.z
+  }};
+}
+
+CGLM_INLINE ivec3s ivec3s_cross(ivec3s a, ivec3s b) {
+  return (ivec3s){{
+    a.y * b.z - a.z * b.y,
+    a.z * b.x - a.x * b.z,
+    a.x * b.y - a.y * b.x
+  }};
+}
+
+CGLM_INLINE ivec3s ivec3s_min(ivec3s a, ivec3s b) {
+  return (ivec3s){{
+    MIN(a.x, b.x),
+    MIN(a.y, b.y),
+    MIN(a.z, b.z),
+  }};
+}
+
+CGLM_INLINE ivec3s ivec3s_max(ivec3s a, ivec3s b) {
+  return (ivec3s){{
+    MAX(a.x, b.x),
+    MAX(a.y, b.y),
+    MAX(a.z, b.z),
+  }};
+}
+
+CGLM_INLINE ivec3s ivec3s_fromi(int a)     { return (ivec3s){{a, a, a}}; }
+CGLM_INLINE ivec3s ivec3s_fromzu(size_t a) { return (ivec3s){{a, a, a}}; }
+
+CGLM_INLINE vec3s vec3s_fromf(float a)      { return (vec3s){{a, a, a}}; }
+CGLM_INLINE vec3s vec3s_from_vec2s(vec2s a) { return (vec3s){{a.x, a.y, 0.f}}; }
+
+CGLM_INLINE vec2s vec2s_mod(vec2s a, vec2s b) {
+  return (vec2s){{
+    a.x - b.x * floorf(a.x / b.x),
+    a.y - b.y * floorf(a.y / b.y)
+  }};
+}
+
+CGLM_INLINE vec2s vec2s_mods(vec2s a, float s) {
+  return (vec2s){{
+    a.x - s * floorf(a.x / s),
+    a.y - s * floorf(a.y / s)
+  }};
+}
+
+CGLM_INLINE vec3s getDirectionYawPitchRad(float yaw, float pitch) {
+  return (vec3s){{
+    cosf(yaw) * cosf(pitch),
+    sinf(pitch),
+    sinf(yaw) * cosf(pitch)
+  }};
+}
+
+CGLM_INLINE vec3s getDirectionYawPitchDeg(float yaw, float pitch) {
+  return getDirectionYawPitchRad(glm_rad(yaw), glm_rad(pitch));
+}
+
+// Returns dynamic array of characters (needs to be freed)
+[[nodiscard]] char* readFile(const char* path);
+
+#endif
+

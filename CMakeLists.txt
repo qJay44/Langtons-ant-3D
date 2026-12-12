@@ -19,7 +19,7 @@ target_include_directories(GLAD PUBLIC ${GLAD_PATH}/include)
 
 # ===== Main ====================================================== #
 
-file(GLOB_RECURSE SOURCES ${PROJECT_SOURCE_DIR}/src/*.c ${FAST_OBJ_PATH}/fast_obj.c)
+file(GLOB_RECURSE SOURCES ${PROJECT_SOURCE_DIR}/src/*.c)
 add_executable(${PROJECT_NAME} ${SOURCES})
 
 target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra)
@@ -29,7 +29,7 @@ target_precompile_headers(${PROJECT_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/src/pch.
 target_include_directories(${PROJECT_NAME} PRIVATE
   ${CGLM_PATH}/include
   ${STB_PATH}/include
-  ${PROJECT_SOURCE_DIR}/include
+  ${PROJECT_SOURCE_DIR}/src
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE glfw GLAD m Freetype::Freetype)
