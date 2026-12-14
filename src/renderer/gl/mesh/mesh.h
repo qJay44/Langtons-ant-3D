@@ -18,7 +18,7 @@ typedef struct {
   VertexLayout layout;
 } MeshData;
 
-[[nodiscard]] MeshArrays meshArrays_create(const MeshData* data, GLenum usage);
+MeshArrays meshArrays_create(const MeshData* data, GLenum usage);
 
 void meshArrays_updateBufferVBO(MeshArrays* self, const MeshData* data, GLintptr offset);
 void meshArrays_draw(MeshArrays* self, Shader* shader);

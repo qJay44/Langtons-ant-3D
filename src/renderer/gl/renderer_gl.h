@@ -3,7 +3,7 @@
 
 #include "../renderer.h"
 
-[[nodiscard]] RendererBase* createRenderer_gl(int width, int height);
+RendererBase* createRenderer_gl(int width, int height);
 
 #endif // RENDERER_GL_H
 

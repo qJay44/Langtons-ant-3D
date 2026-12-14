@@ -9,7 +9,6 @@ typedef struct {
   struct { char* key; GLint value; }* uniformMap;
 } Shader;
 
-[[nodiscard]]
 Shader shader_create(const char* vsPath, const char* fsPath, const char* gsPath);
 
 void shader_use(Shader* self);

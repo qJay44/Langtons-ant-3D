@@ -5,7 +5,7 @@
 
 typedef GLuint Texture3D;
 
-[[nodiscard]] Texture3D texture3D_createEmpty(const TextureDescriptor* desc, int width, int height, int depth);
+Texture3D texture3D_createEmpty(const TextureDescriptor* desc, int width, int height, int depth);
 
 void texture3D_delete(Texture3D* self);
 

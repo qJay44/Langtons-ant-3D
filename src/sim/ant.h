@@ -31,9 +31,9 @@ typedef struct AntRange {
   ivec3s min, max;
 } AntRange;
 
-[[nodiscard]] Ant antCreateDefault(Grid* grid);
+Ant antCreateDefault(Grid* grid);
 
-[[nodiscard]] AntRange antUpdate(Ant* self, Grid* grid);
+AntRange antUpdate(Ant* self, Grid* grid);
 void antRandomizeRules(Ant* self, Grid* grid);
 
 #endif

@@ -20,6 +20,7 @@ static void RendererVK_Init(RendererBase* renderer) {
 static void RendererVK_Destroy(RendererBase* renderer) {
   RendererVK* self = (RendererVK*)renderer;
   core_destroy(self->core);
+  free(self->core);
   LOG_DEBUG("Destroyed Vulkan renderer")
 }
 

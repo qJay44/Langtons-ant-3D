@@ -3,7 +3,7 @@
 
 #include "../renderer.h"
 
-[[nodiscard]] RendererBase* createRenderer_vk(int width, int height);
+RendererBase* createRenderer_vk(int width, int height);
 
 #endif
 

@@ -42,9 +42,9 @@ typedef struct PhysicalDevices {
   u32 deviceIdx;
 } PhysicalDevices;
 
-[[nodiscard]] PhysicalDevices physicalDevices_create(const VkInstance instance, const VkSurfaceKHR surface);
-[[nodiscard]] u32 physicalDevices_selectDevice(PhysicalDevices* self, VkQueueFlags requiredQueueType, bool supportsPresent);
-[[nodiscard]] const PhysicalDevice* physicalDevices_selected(const PhysicalDevices* self);
+PhysicalDevices physicalDevices_create(const VkInstance instance, const VkSurfaceKHR surface);
+u32 physicalDevices_selectDevice(PhysicalDevices* self, VkQueueFlags requiredQueueType, bool supportsPresent);
+const PhysicalDevice* physicalDevices_selected(const PhysicalDevices* self);
 void physicalDevices_destroy(PhysicalDevices* self);
 
 #endif

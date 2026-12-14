@@ -171,7 +171,7 @@ CGLM_INLINE vec3s getDirectionYawPitchDeg(float yaw, float pitch) {
 }
 
 // Returns dynamic array of characters (needs to be freed)
-[[nodiscard]] char* readFile(const char* path);
+char* readFile(const char* path);
 
 #endif
 
