@@ -4,12 +4,13 @@
 #include "cglm/types-struct.h"
 #include "cglm/util.h"
 
-#define _LOG_CLR_RED    "\033[31m"
-#define _LOG_CLR_YELLOW "\033[33m"
-#define _LOG_CLR_CYAN   "\033[36m"
-#define _LOG_CLR_GRAY   "\033[90m"
-#define _LOG_CLR_WHITE  "\033[97m"
-#define _LOG_CLR_RESET  "\033[0m"
+#define _LOG_CLR_RED     "\033[31m"
+#define _LOG_CLR_YELLOW  "\033[33m"
+#define _LOG_CLR_CYAN    "\033[36m"
+#define _LOG_CLR_GRAY    "\033[90m"
+#define _LOG_CLR_MAGENTA "\033[96m"
+#define _LOG_CLR_WHITE   "\033[97m"
+#define _LOG_CLR_RESET   "\033[0m"
 
 #define LOG_ERROR(msg)                                                         \
   do {                                                                         \
@@ -49,22 +50,35 @@
 #define LOG_WARNING(msg) _LOG_PRINT(_LOG_CLR_YELLOW, "WARNING", msg)
 #define LOG_WARNINGf(fmt, ...) _LOG_PRINTf(_LOG_CLR_YELLOW, "WARNING", fmt, __VA_ARGS__)
 
+#define _LOG_FLUSH(msg) do { if (0) { puts(msg); } } while (0)
+#define _LOG_FLUSHf(fmt, ...) do { if (0) { printf(fmt, __VA_ARGS__);} } while (0)
+
 #ifdef NDEBUG
 
-#define LOG_DEBUG(msg)                                   \
-  do {                                                   \
-    if (0) {fprintf(stdout, "\n[LOG_DEBUG] " msg "\n");} \
-  } while (0)                                            \
+#define LOG_DEBUG(msg) _LOG_FLUSH(msg)
+#define LOG_DEBUGf(fmt, ...) _LOG_FLUSHf(fmt, __VA_ARGS__)
 
-#define LOG_DEBUGf(fmt, ...)                                          \
-  do {                                                                \
-    if (0) {fprintf(stdout, "\n[LOG_DEBUG] " fmt "\n", __VA_ARGS__);} \
-  } while (0)                                                         \
+#define LOG_DEBUG_VERBOSE(msg) _LOG_FLUSH(msg)
+#define LOG_DEBUGf_VERBOSE(fmt, ...) _LOG_FLUSHf(fmt, __VA_ARGS__)
 
 #else
 
 #define LOG_DEBUG(msg) _LOG_PRINT(_LOG_CLR_CYAN, "DEGUG", msg)
 #define LOG_DEBUGf(fmt, ...) _LOG_PRINTf(_LOG_CLR_CYAN, "DEBUG", fmt, __VA_ARGS__)
+
+#endif // NDEBUG
+
+#if defined (NDEBUG) && (LOG_ENABLE_DEBUG_VERBOSE)
+
+#define LOG_DEBUG_VERBOSE(msg) _LOG_PRINT(_LOG_CLR_GRAY, "DEGUG VERBOSE", msg)
+#define LOG_DEBUGf_VERBOSE(fmt, ...) _LOG_PRINTf(_LOG_CLR_GRAY, "DEBUG VERBOSE", fmt, __VA_ARGS__)
+
+#else
+
+#define LOG_DEBUG_VERBOSE(msg) _LOG_FLUSH(msg)
+#define LOG_DEBUGf_VERBOSE(fmt, ...) _LOG_FLUSHf(fmt, __VA_ARGS__)
+
+#endif
 
 #define PRINT_IVEC3S(v)                                                        \
   do {                                                                         \
@@ -80,8 +94,6 @@
   do {                                                                         \
     printf("[%s] = [%.2f, %.2f]\n", #v, v.x, v.y);                             \
   } while (0);
-
-#endif // NDEBUG
 
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))

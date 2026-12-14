@@ -33,7 +33,7 @@ typedef struct {
   Shader shaderText;
   TextureCubemap textureSkybox;
   GUI gui;
-} RendererGL;
+} RendererVK;
 
 static void deleteGui(GUI* gui) {
   font_delete(&gui->font);
@@ -45,7 +45,7 @@ static void deleteGui(GUI* gui) {
 }
 
 static void RendererGL_Init(RendererBase* renderer) {
-  RendererGL* self = (RendererGL*)renderer;
+  RendererVK* self = (RendererVK*)renderer;
 
   vec2s winSize = windowGetSizef(renderer->window);
 
@@ -83,7 +83,7 @@ static void RendererGL_Init(RendererBase* renderer) {
 }
 
 static void RendererGL_CreateGrid(RendererBase* renderer, int dimSize) {
-  RendererGL* self = (RendererGL*)renderer;
+  RendererVK* self = (RendererVK*)renderer;
 
   TextureDescriptor gridDesc = {
     .target         = GL_TEXTURE_3D,
@@ -103,7 +103,7 @@ static void RendererGL_CreateGrid(RendererBase* renderer, int dimSize) {
 }
 
 static void RendererGL_UpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max, const void* gridBuffer) {
-  RendererGL* self = (RendererGL*)renderer;
+  RendererVK* self = (RendererVK*)renderer;
   GLuint width  = (max.x - min.x) + 1;
   GLuint height = (max.y - min.y) + 1;
   GLuint depth  = (max.z - min.z) + 1;
@@ -126,12 +126,12 @@ static void RendererGL_UpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max
 }
 
 static void RendererGL_DeleteGrid(RendererBase* renderer) {
-  RendererGL* self = (RendererGL*)renderer;
+  RendererVK* self = (RendererVK*)renderer;
   texture3D_delete(&self->textureGrid);
 }
 
 static void RendererGL_BeginFrame(RendererBase* renderer, const FrameData* frameData) {
-  RendererGL* self = (RendererGL*)renderer;
+  RendererVK* self = (RendererVK*)renderer;
   vec2s winSize = windowGetSizef(renderer->window);
 
   // ----- Updates ----------------------------------------------------------------------------------------------------------------- //
@@ -187,7 +187,7 @@ static void RendererGL_EndFrame(RendererBase* renderer) {
 }
 
 static void RendererGL_Destroy(RendererBase* renderer) {
-  RendererGL* self = (RendererGL*)renderer;
+  RendererVK* self = (RendererVK*)renderer;
 
   deleteGui(&self->gui);
   textureCubemap_delete(&self->textureSkybox);
@@ -200,7 +200,7 @@ static void RendererGL_Destroy(RendererBase* renderer) {
   LOG_DEBUG("Destroyed OpenGL renderer");
 }
 
-static const RendererVTable GL_VTABLE = {
+static const RendererVTable VTABLE_GL = {
   .init       = RendererGL_Init,
   .createGrid = RendererGL_CreateGrid,
   .updateGrid = RendererGL_UpdateGrid,
@@ -222,11 +222,11 @@ RendererBase* createRenderer_gl(int width, int height) {
 
   glfwMakeContextCurrent(window);
 
-  RendererGL* self = calloc(1, sizeof(RendererGL));
+  RendererVK* self = calloc(1, sizeof(RendererVK));
   if (!self)
     LOG_ERROR("Failed to allocate RendererGL");
 
-  self->base.vptr = &GL_VTABLE;
+  self->base.vptr = &VTABLE_GL;
   self->base.window = window;
 
   LOG_DEBUGf("Created GLFW [%dx%d] window with OpenGL context", width, height);

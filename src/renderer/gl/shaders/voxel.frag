@@ -233,7 +233,7 @@ void main() {
   float intensity = 1.f;
   int maxRaySteps = 128;
 
-  for(int i = 0; i < RAY_COUNT; i++){
+  for(int i = 0; i < RAY_COUNT+2; i++){
     HitInfo info = rayMarchDDA(ray, maxRaySteps);
     float invStep = 1.f;
 
@@ -259,8 +259,10 @@ void main() {
     float diffuse = max(0.f, dot(info.normal, u_lightDir));
     float shadow = 1.f;
 
-    if (u_enabledShadows)
+    if (u_enabledShadows) {
       shadow = calcShadow(shadowOrigin, 50.f);
+      // shadow = clamp(0.f, 1.f, info.dist); // Also adds some AO
+    }
 
     vec3 specColor = calcSpecular(smoothNormal, -ray.dir);
 

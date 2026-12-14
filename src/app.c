@@ -4,6 +4,7 @@
 #include "GLFW/glfw3.h"
 #include "renderer/gl/renderer_gl.h"
 #include "core/window.h"
+#include "renderer/vk/renderer_vk.h"
 
 static void AppUpdateInputs(App* self, float dt) {
   vec3s forward = self->camera.orientation;
@@ -43,7 +44,9 @@ App* appCreate(int width, int height, RendererBackend rendererBackend) {
 
   glfwInit();
 
-  RendererBase* renderer = rendererBackend == RendererBackend_OpenGL ? createRenderer_gl(width, height) : NULL;
+  RendererBase* renderer = rendererBackend == RendererBackend_OpenGL
+                               ? createRenderer_gl(width, height)
+                               : createRenderer_vk(width, height);
   rendererInit(renderer);
 
   glfwSetWindowUserPointer(renderer->window, self);

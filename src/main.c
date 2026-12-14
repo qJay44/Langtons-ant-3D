@@ -3,7 +3,7 @@
 int main() {
   LOG_INFO("Main start");
 
-  App* app = appCreate(1600, 900, RendererBackend_OpenGL);
+  App* app = appCreate(1600, 900, RendererBackend_Vulkan);
   appRender(app);
   appDestroy(app);
 

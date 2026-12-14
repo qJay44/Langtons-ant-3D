@@ -9,6 +9,10 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Run)
 
 project(MyProject VERSION 1.0)
 
+# ===== System packages =========================================== #
+
+find_package(Vulkan REQUIRED) # SPIRV-Tools seems not to be needed
+find_package(glslang REQUIRED)
 find_package(glfw3 REQUIRED)
 find_package(Freetype REQUIRED)
 
@@ -32,5 +36,17 @@ target_include_directories(${PROJECT_NAME} PRIVATE
   ${PROJECT_SOURCE_DIR}/src
 )
 
-target_link_libraries(${PROJECT_NAME} PRIVATE glfw GLAD m Freetype::Freetype)
+target_link_libraries(${PROJECT_NAME} PRIVATE
+  glfw
+  GLAD
+  Freetype::Freetype
+  Vulkan::Vulkan
+  glslang::glslang
+  glslang::SPIRV
+  glslang::glslang-default-resource-limits
+)
+
+if (UNIX)
+  target_link_libraries(${PROJECT_NAME} PRIVATE m)
+endif()
 
