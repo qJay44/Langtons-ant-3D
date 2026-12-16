@@ -144,6 +144,8 @@ CGLM_INLINE ivec3s ivec3s_fromzu(size_t a) { return (ivec3s){{a, a, a}}; }
 CGLM_INLINE vec3s vec3s_fromf(float a)      { return (vec3s){{a, a, a}}; }
 CGLM_INLINE vec3s vec3s_from_vec2s(vec2s a) { return (vec3s){{a.x, a.y, 0.f}}; }
 
+CGLM_INLINE vec4s vec4s_from_vec3s(vec3s a) { return (vec4s){{a.x, a.y, a.z, 0.f}}; }
+
 CGLM_INLINE vec2s vec2s_mod(vec2s a, vec2s b) {
   return (vec2s){{
     a.x - b.x * floorf(a.x / b.x),
@@ -172,6 +174,9 @@ CGLM_INLINE vec3s getDirectionYawPitchDeg(float yaw, float pitch) {
 
 // Returns dynamic array of characters (needs to be freed)
 char* readFile(const char* path);
+void writeFile(const char* path, const void* data, size_t elemnetSize, size_t elementCount);
+
+const char* getFileName(const char* path);
 
 #endif
 

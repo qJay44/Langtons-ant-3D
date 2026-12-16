@@ -4,6 +4,7 @@
 #include "physical_devices.h"
 #include "base_image.h"
 #include "queue.h"
+#include "renderer/vk/core/buffer_and_memory.h"
 
 typedef struct GLFWwindow GLFWwindow;
 typedef struct Texture Texture;
@@ -39,6 +40,20 @@ VkCommandBuffer* core_allocateCommandBuffers(Core* self, u32 count);
 VkCommandBuffer core_allocateCommandBuffer(Core* self);
 void core_freeCommandBuffers(Core* self, VkCommandBuffer* cmdBufs, u32 count);
 void core_freeCommandBuffer(Core* self, VkCommandBuffer cmdBuf);
+BufferAndMemory* core_createUniformBuffers(Core* self, size_t size);
+
+VkDescriptorPool core_createDescriptorPool(
+  Core* self,
+  u32 textureCount,
+  u32 uniformBufferCount,
+  u32 maxSets
+);
+
+VkDescriptorSetLayout core_createDescriptorSetLayout(
+  Core* self,
+  const VkDescriptorSetLayoutBinding* layoutBindings,
+  u32 numLayoutBindings
+);
 
 void core_createTextureFromData_2D(
   Core* self,
@@ -51,6 +66,18 @@ void core_createTextureFromData_2D(
 
 void core_createTextureFromFile_2D(Core* self, const char* path, Texture* tex, VkFormat format);
 void core_createTextureEmpty_2D(Core* self, Texture* tex, VkExtent2D size, VkImageUsageFlags usage, VkFormat format);
+
+void core_beginDynamicRendering(
+  Core* self,
+  VkCommandBuffer cmdBuf,
+  VkImageView imageView,
+  VkImageView depthView,
+  VkClearValue* clearColor,
+  VkClearValue* clearDepth
+);
+
+void core_endDynamicRendering(Core* self, VkCommandBuffer cmdBuf);
+
 void core_destroy(Core* self);
 
 void _core_setObjectName(

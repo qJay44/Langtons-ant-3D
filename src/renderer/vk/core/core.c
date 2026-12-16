@@ -755,6 +755,72 @@ void core_freeCommandBuffer(Core* self, VkCommandBuffer cmdBuf) {
   LOG_DEBUG("Freed single command buffer");
 }
 
+BufferAndMemory* core_createUniformBuffers(Core* self, size_t size) {
+  const PhysicalDevice* physDevice = physicalDevices_selected(&self->physDevices);
+  u32 maxUniformBufferRange = physDevice->devProps.limits.maxUniformBufferRange;
+  if (size > maxUniformBufferRange)
+    LOG_ERRORf("Requested uniform buffer size [%zu] exceeds the device limit [%u]", size, maxUniformBufferRange);
+
+  BufferAndMemory* bams = malloc(MAX_FRAMES_IN_FLIGHT * sizeof(BufferAndMemory));
+  VkBufferUsageFlags usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+  VkMemoryPropertyFlags memProps = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+
+  for (u32 i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
+    bams[i] = bufferAndMemory_create(self->device, &physDevice->memProps, size, usage, memProps);
+
+  return bams;
+}
+
+VkDescriptorPool core_createDescriptorPool(
+  Core* self,
+  u32 textureCount,
+  u32 uniformBufferCount,
+  u32 maxSets
+) {
+  VkDescriptorPoolSize poolSizes[2];
+  u32 count = 0;
+
+  if (textureCount)
+    poolSizes[count++] = (VkDescriptorPoolSize){
+      .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+      .descriptorCount = textureCount,
+    };
+
+  if (uniformBufferCount)
+    poolSizes[count++] = (VkDescriptorPoolSize){
+      .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+      .descriptorCount = uniformBufferCount,
+    };
+
+  VkDescriptorPoolCreateInfo poolInfo = {
+     .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+     .maxSets = maxSets,
+     .poolSizeCount = count,
+     .pPoolSizes = count ? poolSizes : NULL,
+   };
+
+  VkDescriptorPool ret;
+  VkResult res = vkCreateDescriptorPool(self->device, &poolInfo, NULL, &ret);
+  CHECK_VK_RESULT(res, "vkCreateDescriptorPool");
+
+  return ret;
+}
+
+VkDescriptorSetLayout core_createDescriptorSetLayout(Core* self, const VkDescriptorSetLayoutBinding* layoutBindings, u32 numLayoutBindings) {
+  VkDescriptorSetLayoutCreateInfo layoutInfo = {
+    .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+    .flags = 0, // Must be zero
+    .bindingCount = numLayoutBindings,
+    .pBindings = layoutBindings,
+  };
+
+  VkDescriptorSetLayout ret;
+  VkResult res = vkCreateDescriptorSetLayout(self->device, &layoutInfo, NULL, &ret);
+  CHECK_VK_RESULT(res, "vkCreateDescriptorSetLayout");
+
+  return ret;
+}
+
 void core_createTextureFromData_2D(
   Core* self,
   const void* pixels,
@@ -842,7 +908,65 @@ void core_createTextureEmpty_2D(
   LOG_DEBUGf("Created [%ux%u] texture", size.width, size.height);
 }
 
-void core_destroy(Core* self) {
+void core_beginDynamicRendering(
+  Core* self,
+  VkCommandBuffer cmdBuf,
+  VkImageView imageView,
+  VkImageView depthView,
+  VkClearValue* clearColor,
+  VkClearValue* clearDepth
+) {
+  bool useColor = imageView != VK_NULL_HANDLE;
+  bool useDepth = depthView != VK_NULL_HANDLE;
+
+  VkRenderingAttachmentInfoKHR colorAttachment = {0};
+  VkRenderingAttachmentInfoKHR depthAttachment = {0};
+
+  if (useColor)
+    colorAttachment = (VkRenderingAttachmentInfoKHR){
+      .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR,
+      .imageView = imageView,
+      .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+      .resolveMode = VK_RESOLVE_MODE_NONE,
+      .resolveImageView = VK_NULL_HANDLE,
+      .resolveImageLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+      .loadOp = clearColor ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
+      .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+      .clearValue = clearColor ? *clearColor : (VkClearValue){},
+    };
+
+  if (useDepth)
+    depthAttachment = (VkRenderingAttachmentInfoKHR){
+      .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR,
+      .imageView = depthView,
+      .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+      .resolveMode = VK_RESOLVE_MODE_NONE,
+      .resolveImageView = VK_NULL_HANDLE,
+      .resolveImageLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+      .loadOp = clearDepth ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
+      .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+      .clearValue = clearDepth ? *clearDepth : (VkClearValue){},
+    };
+
+  VkRenderingInfoKHR renderingInfo = {
+    .sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR,
+    .renderArea = {{0, 0}, utilsVk_GetWindowExtent(self->window)},
+    .layerCount = 1,
+    .colorAttachmentCount = 1,
+    .pColorAttachments = useColor ? &colorAttachment : NULL,
+    .pDepthAttachment = useDepth ? &depthAttachment : NULL,
+    .pStencilAttachment = NULL,
+  };
+
+  vkCmdBeginRendering(cmdBuf, &renderingInfo);
+}
+
+void core_endDynamicRendering(Core* self, VkCommandBuffer cmdBuf) {
+  (void)self,
+  vkCmdEndRendering(cmdBuf);
+}
+
+void core_destroy(Core *self) {
   core_freeCommandBuffer(self, self->copyCmdBuf);
 
   Core_destroyDepthResources(self);

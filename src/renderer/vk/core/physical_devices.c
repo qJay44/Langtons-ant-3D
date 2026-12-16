@@ -77,7 +77,7 @@ bool physicalDevice_isExtensionSupported(const PhysicalDevice* self, const char*
   bool ret = false;
 
   for (size_t i = 0; i < self->numExtensions; i++) {
-    if (strcmp(self->extensions[i].extensionName, ext)) {
+    if (!strcmp(self->extensions[i].extensionName, ext)) {
       ret = true;
       break;
     }

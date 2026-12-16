@@ -1,6 +1,8 @@
 #include "utils.h"
 
-char* readFile(const char* path) {
+typedef const char* cstr;
+
+char* readFile(cstr path) {
   FILE* file = fopen(path, "rb");
 
   if (!file)
@@ -28,5 +30,29 @@ char* readFile(const char* path) {
   fclose(file);
 
   return buf;
+}
+
+cstr getFileName(cstr path) {
+  cstr slash = strrchr(path, '/');
+
+#ifdef _WIN32
+  str backslash = strrchr(path, '/');
+  if (backslash && (!slash || backslash > slash))
+    slash = backslash;
+#endif /* ifdef _WIN32 */
+
+  return slash ? slash + 1 : path;
+}
+
+void writeFile(cstr path, const void* data, size_t elementSize, size_t elementCount) {
+  FILE* file = fopen(path, "wb");
+  if (!file)
+    LOG_ERRORf("Failed to open file: [%s]", path);
+
+  size_t written = fwrite(data, elementSize, elementCount, file);
+  if (written != elementCount)
+    LOG_ERRORf("Failed to write all elemnts to [%s], element size: [%zu], count: [%zu]", path, elementSize, elementCount);
+
+  fclose(file);
 }
 
