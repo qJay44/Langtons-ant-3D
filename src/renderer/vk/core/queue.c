@@ -22,11 +22,11 @@ static void Queue_createSyncObjects(Queue* self) {
 }
 
 Queue queue_create(VkDevice device, VkSwapchainKHR swapchain, u32 queueFamily, u32 queueIndex, u32 numImages) {
-  Queue self = {0};
-
-  self.device = device;
-  self.swapchain = swapchain;
-  self.numImages = numImages;
+  Queue self = {
+    .device = device,
+    .swapchain = swapchain,
+    .numImages = numImages,
+  };
 
   vkGetDeviceQueue(device, queueFamily, queueIndex, &self.queue);
   LOG_DEBUG("Queue acquired");
@@ -86,10 +86,6 @@ void queue_submitAsync(Queue* self, VkCommandBuffer* cmdBufs, u32 numCmdBufs, u3
   vkResetFences(self->device, 1, &self->inFlightFences[self->frameIndex]);
   VkResult res = vkQueueSubmit(self->queue, 1, &submitInfo, self->inFlightFences[self->frameIndex]);
   CHECK_VK_RESULT(res, "vkQueueSubmit");
-}
-
-void queue_submitAsyncSingle(Queue* self, VkCommandBuffer cmdBuf, u32 imageIndex) {
-  queue_submitAsync(self, &cmdBuf, 1, imageIndex);
 }
 
 void queue_present(Queue* self, u32 imageIndex) {

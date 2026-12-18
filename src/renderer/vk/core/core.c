@@ -1,12 +1,11 @@
 #include "core.h"
-#include "renderer/vk/core/buffer_and_memory.h"
-#include "renderer/vk/wrappers_vk.h"
+#include <ctype.h>
 
-#define GLFW_INCLUDE_VULKAN
-#include <GLFW/glfw3.h>
 #include "../utils_vk.h"
 #include "texture.h"
 #include "stb/stb_image.h"
+#include "renderer/vk/core/buffer_and_memory.h"
+#include "renderer/vk/wrappers_vk.h"
 
 #ifdef NDEBUG
 static const bool ENABLED_VALIDION_LAYERS = false;
@@ -15,24 +14,66 @@ static const bool ENABLED_VALIDION_LAYERS = true;
 #endif
 
 VKAPI_ATTR VkBool32 VKAPI_CALL _debugCallback(
-    VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
-    VkDebugUtilsMessageTypeFlagsEXT messageType,
-    const VkDebugUtilsMessengerCallbackDataEXT *pCallbackData,
-    void *pUserData)
-{
+  VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
+  VkDebugUtilsMessageTypeFlagsEXT messageType,
+  const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
+  void* pUserData
+) {
   (void)pUserData;
 
-  const char* severityStr = "";
+  const char* msg = pCallbackData->pMessage;
+  char finalMessage[1 << 13];
+  size_t i = 0;
+  bool isWordStart = true;
 
-  switch (messageSeverity) {
-    case VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT: severityStr = _LOG_CLR_WHITE "Verbose" _LOG_CLR_RESET; break;;
-    case VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT:    severityStr = _LOG_CLR_WHITE "Info" _LOG_CLR_RESET; break;;
-    case VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT: severityStr = _LOG_CLR_YELLOW "Warning" _LOG_CLR_RESET; break;;
-    case VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT:   severityStr = _LOG_CLR_RED "Error" _LOG_CLR_RESET; break;;
-    default: LOG_WARNINGf("Unhandled message severity: [%s]", string_VkDebugUtilsMessageSeverityFlagBitsEXT(messageSeverity)); break;
+  while (*msg) {
+    if (isWordStart) {
+      const char* color = NULL;
+
+      if      (strncmp(msg, "VK_", 3) == 0) color = _LOG_CLR_LIGHT_MAGENTA;
+      else if (strncmp(msg, "Vk" , 2) == 0) color = _LOG_CLR_LIGHT_YELLOW;
+      else if (strncmp(msg, "vk" , 2) == 0) color = _LOG_CLR_LIGHT_GREEN;
+
+      if (color) {
+        const char* end = msg;
+        while (*end && (isalnum((byte)*end) || *end == '_' || *end == '(' || *end == ')'))
+          end++;
+
+        int len = (int)(end - msg);
+
+        snprintf(finalMessage + i, sizeof(finalMessage) - i, "%s%.*s" _LOG_CLR_RESET, color, len, msg);
+        msg = end;
+        isWordStart = false;
+        i += strlen(color) + len + strlen(_LOG_CLR_RESET);
+        continue;
+      }
+    }
+
+    finalMessage[i++] = *msg;
+    isWordStart = !(isalnum((byte)*msg) || *msg == '_');
+    msg++;
   }
 
-  _LOG_PRINTf(_LOG_CLR_MAGENTA, "Vulkan", "Severity: [%s] Type: [%#x], Message: [%s]", severityStr, messageType, pCallbackData->pMessage);
+  finalMessage[i] = '\0';
+
+  char typeStr[256];
+  snprintf(typeStr, sizeof(typeStr), _LOG_CLR_LIGHT_GRAY "%s" _LOG_CLR_RESET, string_VkDebugUtilsMessageTypeFlagBitsEXT(messageType));
+
+  switch (messageSeverity) {
+    case VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT:
+    case VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT:
+      _LOG_PRINTf(_LOG_CLR_WHITE, "VULKAN", "Type: [%s], Message: [%s]\n", typeStr, finalMessage);
+      break;
+    case VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT:
+      _LOG_PRINTf(_LOG_CLR_LIGHT_YELLOW, "VULKAN", "Type: [%s], Message: [%s]\n", typeStr, finalMessage);
+      break;
+    case VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT:
+      _LOG_PRINTf(_LOG_CLR_LIGHT_RED, "VULKAN", "Type: [%s], Message: [%s]\n", typeStr, finalMessage);
+      break;
+    default:
+      LOG_WARNINGf("Unhandled message severity: [%s]", string_VkDebugUtilsMessageSeverityFlagBitsEXT(messageSeverity));
+      break;
+  }
 
   return VK_FALSE;
 }
@@ -228,9 +269,9 @@ static void Core_createLogicalDevice(Core* self) {
     features12.descriptorIndexing = VK_TRUE;
     features12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
     features12.bufferDeviceAddress = VK_TRUE;
-    features12.descriptorBindingPartiallyBound = VK_TRUE;
-    features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
-    features12.descriptorBindingVariableDescriptorCount = VK_TRUE;
+    // features12.descriptorBindingPartiallyBound = VK_TRUE;
+    // features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+    // features12.descriptorBindingVariableDescriptorCount = VK_TRUE;
   } else if (self->instanceVersion.minor == 2 && deviceSupportsDynamicRendering) {
     LOG_DEBUG("The Vulkan instance and device support dynamic rendering as an extension feature");
 
@@ -247,9 +288,9 @@ static void Core_createLogicalDevice(Core* self) {
     features12.descriptorIndexing = VK_TRUE;
     features12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
     features12.bufferDeviceAddress = VK_TRUE;
-    features12.descriptorBindingPartiallyBound = VK_TRUE;
-    features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
-    features12.descriptorBindingVariableDescriptorCount = VK_TRUE;
+    // features12.descriptorBindingPartiallyBound = VK_TRUE;
+    // features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+    // features12.descriptorBindingVariableDescriptorCount = VK_TRUE;
   } else {
     LOG_ERROR("The system doesn't support dynamic rendering");
   }
@@ -332,14 +373,15 @@ static void Core_createSwapchain(Core* self, VkExtent2D windowExtent) {
   for (u32 i = 0; i < self->numSwapchainImages; i++) {
     self->swapchainImages[i] = baseImage_create(VK_IMAGE_LAYOUT_UNDEFINED, self->swapchainSurfaceFormat.format, true);
     self->swapchainImages[i].image = images[i];
-    self->swapchainImages[i].imageView = wrappersVk_createImageView(
-      self->device,
-      images[i],
-      self->swapchainSurfaceFormat.format,
-      VK_IMAGE_ASPECT_COLOR_BIT,
-      1,
-      false
-    );
+
+    Texture dummy = {.core = self, .baseImage = self->swapchainImages[i]};
+    TextureDescriptor desc = {
+      .tex = &dummy,
+      .format = self->swapchainSurfaceFormat.format,
+      .aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
+    };
+
+    self->swapchainImages[i].imageView = wrappersVk_createImageView(self->device, 1, &desc);
     CORE_SET_OBJECT_NAME_FMT(self, VK_OBJECT_TYPE_IMAGE, self->swapchainImages[i].image, "%s:%i", "Swapchain image", i);
   }
 
@@ -376,22 +418,19 @@ static u32 Core_calcNumMipLevels(Core* self, VkFormat format, VkExtent3D extent)
 
 static void Core_createImage(
   Core* self,
-  Texture* tex,
-  VkExtent3D extent,
-  VkFormat format,
   VkImageUsageFlags usage,
   VkMemoryPropertyFlagBits propertyFlags,
   u32 mipLevels,
-  bool isCubemap
+  const TextureDescriptor* desc
 ) {
   VkImageCreateInfo imgInfo = {
     .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-    .flags = isCubemap ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : (VkImageCreateFlagBits)0,
-    .imageType = VK_IMAGE_TYPE_2D,
-    .format = format,
-    .extent = extent,
+    .flags = desc->isCubemap ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : (VkImageCreateFlagBits)0,
+    .imageType = desc->imgType,
+    .format = desc->format,
+    .extent = desc->imgExtent,
     .mipLevels = mipLevels,
-    .arrayLayers = isCubemap ? 6u : 1u,
+    .arrayLayers = desc->isCubemap ? 6u : 1u,
     .samples = VK_SAMPLE_COUNT_1_BIT,
     .tiling = VK_IMAGE_TILING_OPTIMAL,
     .usage = usage,
@@ -400,11 +439,11 @@ static void Core_createImage(
     .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
   };
 
-  VkResult res = vkCreateImage(self->device, &imgInfo, NULL, &tex->baseImage.image);
+  VkResult res = vkCreateImage(self->device, &imgInfo, NULL, &desc->tex->baseImage.image);
   CHECK_VK_RESULT(res, "vkCreateImage");
 
   VkMemoryRequirements memReqs = {0};
-  vkGetImageMemoryRequirements(self->device, tex->baseImage.image, &memReqs);
+  vkGetImageMemoryRequirements(self->device, desc->tex->baseImage.image, &memReqs);
 
   const PhysicalDevice* physDevice = physicalDevices_selected(&self->physDevices);
   u32 memTypeIndex = utilsVk_GetMemoryTypeIndex(&physDevice->memProps, memReqs.memoryTypeBits, propertyFlags);
@@ -414,19 +453,14 @@ static void Core_createImage(
     .allocationSize = memReqs.size,
     .memoryTypeIndex = memTypeIndex,
   };
-  res = vkAllocateMemory(self->device, &memAllocInfo, NULL, &tex->mem);
+  res = vkAllocateMemory(self->device, &memAllocInfo, NULL, &desc->tex->mem);
   CHECK_VK_RESULT(res, "vkAllocateMemory");
 
   // Step 5: bind memory
-  res = vkBindImageMemory(self->device, tex->baseImage.image, tex->mem, 0);
+  res = vkBindImageMemory(self->device, desc->tex->baseImage.image, desc->tex->mem, 0);
   CHECK_VK_RESULT(res, "vkBindImageMemory");
 
-  CORE_SET_OBJECT_NAME(self, VK_OBJECT_TYPE_IMAGE, tex->baseImage.image, tex->baseImage.dbgName);
-}
-
-static void Core_submitCopyCommand(Core* self) {
-  queue_submitSync(&self->queue, self->copyCmdBuf);
-  queue_waitIdle(&self->queue);
+  CORE_SET_OBJECT_NAME(self, VK_OBJECT_TYPE_IMAGE, desc->tex->baseImage.image, desc->tex->baseImage.dbgName);
 }
 
 static void Core_transitionImageLayout(
@@ -441,7 +475,7 @@ static void Core_transitionImageLayout(
   wrappersVk_beginCommandBuffer(self->copyCmdBuf, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
   wrappersVk_imageMemBarrier(self->copyCmdBuf, tex->baseImage.image, format, layerCount, mipLevels, 0, oldLayout, newLayout);
   wrappersVk_endCommandBuffer(self->copyCmdBuf);
-  Core_submitCopyCommand(self);
+  core_submitCopyCommand(self);
 }
 
 static void Core_copyBufferToImage(Core* self, VkBuffer src, VkImage dst, VkExtent3D imgExtent, VkDeviceSize layerSize, u32 layerCount) {
@@ -468,7 +502,7 @@ static void Core_copyBufferToImage(Core* self, VkBuffer src, VkImage dst, VkExte
   vkCmdCopyBufferToImage(self->copyCmdBuf, src, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, layerCount, bufferImageCopys);
 
   wrappersVk_endCommandBuffer(self->copyCmdBuf);
-  Core_submitCopyCommand(self);
+  core_submitCopyCommand(self);
 
   free(bufferImageCopys);
 }
@@ -538,18 +572,10 @@ static void Core_generateMipmaps(
   }
 }
 
-static void Core_updateTextureImage(
-  Core* self,
-  Texture* tex,
-  VkExtent3D extent,
-  VkFormat format,
-  const void* pixels,
-  u32 mipLevels,
-  bool isCubemap
-) {
-  u32 bytesPerPixel = utilsVk_GetBytesPerTexFormat(format);
-  u32 layerCount = isCubemap ? 6u : 1u;
-  VkDeviceSize layerSize = extent.width * extent.height * bytesPerPixel;
+static void Core_updateTextureImage(Core* self, u32 mipLevels, const TextureDescriptor* desc) {
+  u32 bytesPerPixel = utilsVk_GetBytesPerTexFormat(desc->format);
+  u32 layerCount = desc->isCubemap ? 6u : 1u;
+  VkDeviceSize layerSize = desc->imgExtent.width * desc->imgExtent.height * bytesPerPixel;
   VkDeviceSize imageSize = layerSize * layerCount;
 
   VkBufferUsageFlags usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
@@ -557,21 +583,21 @@ static void Core_updateTextureImage(
 
   const PhysicalDevice* physDevice = physicalDevices_selected(&self->physDevices);
   BufferAndMemory stagingTex = bufferAndMemory_create(self->device, &physDevice->memProps, imageSize, usage, properties);
-  bufferAndMemory_update(&stagingTex, self->device, pixels, imageSize);
+  bufferAndMemory_update(&stagingTex, self->device, desc->pixels, imageSize);
 
   // 1. Transition the ENTIRE image (all layers, all mip levels) to TRANSFER_DST_OPTIMAL.
   // This prepares Mip 0 to recieve the copy and higher mip to be written to during vkCmdBlitImage.
-  Core_transitionImageLayout(self, tex, format, layerCount, mipLevels, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+  Core_transitionImageLayout(self, desc->tex, desc->format, layerCount, mipLevels, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
   // 2. Copy the stagin buffer into Mip Level 0 ONLY.
   // Inside [copyBufferToImage], ensure the VkBufferImageCopy subresource has mipLevel = 0.
-  Core_copyBufferToImage(self, stagingTex.buffer, tex->baseImage.image, extent, layerSize, layerCount);
+  Core_copyBufferToImage(self, stagingTex.buffer, desc->tex->baseImage.image, desc->imgExtent, layerSize, layerCount);
 
   // 3. Generate mips. This will sequentially move mips to TRANSFER_SRC_OPTIMAL and finally to SHADER_READ_ONLY_OPTIMAL.
   if (mipLevels > 1)
-    Core_generateMipmaps(self, tex->baseImage.image, extent, format, layerCount, mipLevels);
+    Core_generateMipmaps(self, desc->tex->baseImage.image, desc->imgExtent, desc->format, layerCount, mipLevels);
   else
-    Core_transitionImageLayout(self, tex, format, layerCount, mipLevels, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    Core_transitionImageLayout(self, desc->tex, desc->format, layerCount, mipLevels, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
   bufferAndMemory_destroy(&stagingTex, self->device);
 }
@@ -596,32 +622,31 @@ static void Core_createDepthResources(Core* self) {
 
   for (u32 i = 0; i < self->numSwapchainImages; i++) {
     self->depthImages[i] = texture_create(self); // Maybe make textures pointer only
+    TextureDescriptor desc = {
+      .tex = &self->depthImages[i],
+      .imgType = VK_IMAGE_TYPE_2D,
+      .imgExtent = depthExtent,
+      .format = depthFormat,
+      .aspectFlags = VK_IMAGE_ASPECT_DEPTH_BIT,
+    };
 
-    Texture* tex = &self->depthImages[i];
-    Core_createImage(self, tex, depthExtent, depthFormat, usage, propertyFlags, mipLevels, false);
-    Core_transitionImageLayout(self, tex, depthFormat, 1, mipLevels, oldLayout, newLayout);
-    tex->baseImage.imageView = wrappersVk_createImageView(self->device, tex->baseImage.image, depthFormat, VK_IMAGE_ASPECT_DEPTH_BIT, mipLevels, false);
+    Core_createImage(self, usage, propertyFlags, mipLevels, &desc);
+    Core_transitionImageLayout(self, desc.tex, depthFormat, 1, mipLevels, oldLayout, newLayout);
+    desc.tex->baseImage.imageView = wrappersVk_createImageView(self->device, mipLevels, &desc);
   }
 }
 
-static u32 Core_createTextureImageFromData(
-  Core* self,
-  Texture* tex,
-  const void* pixels,
-  VkExtent3D extent,
-  VkFormat format,
-  bool isCubemap
-) {
-  VkImageUsageFlagBits usage = (VkImageUsageFlagBits)(
+static u32 Core_createTextureImageFromData(Core* self, const TextureDescriptor* desc) {
+  VkImageUsageFlags usage = (VkImageUsageFlags)(
     VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
     VK_IMAGE_USAGE_TRANSFER_DST_BIT |
     VK_IMAGE_USAGE_SAMPLED_BIT);
 
   VkMemoryPropertyFlagBits propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-  u32 mipLevels = Core_calcNumMipLevels(self, format, extent);
+  u32 mipLevels = Core_calcNumMipLevels(self, desc->format, desc->imgExtent);
 
-  Core_createImage(self, tex, extent, format, usage, propertyFlags, mipLevels, isCubemap);
-  Core_updateTextureImage(self, tex, extent, format, pixels, mipLevels, isCubemap);
+  Core_createImage(self, usage, propertyFlags, mipLevels, desc);
+  Core_updateTextureImage(self, mipLevels, desc);
 
   return mipLevels;
 }
@@ -647,6 +672,7 @@ static void Core_destroySwapchain(Core* self) {
   for (u32 i = 0; i < self->numSwapchainImages; i++)
     baseImage_destroy(&self->swapchainImages[i], self->device);
   vkDestroySwapchainKHR(self->device, self->swapchain, NULL);
+  free(self->swapchainImages);
   LOG_DEBUGf("Destroyed [%u] swapchain images and swapchain", self->numSwapchainImages);
 }
 
@@ -755,17 +781,22 @@ void core_freeCommandBuffer(Core* self, VkCommandBuffer cmdBuf) {
   LOG_DEBUG("Freed single command buffer");
 }
 
-BufferAndMemory* core_createUniformBuffers(Core* self, size_t size) {
+void core_submitCopyCommand(Core* self) {
+  queue_submitSync(&self->queue, self->copyCmdBuf);
+  queue_waitIdle(&self->queue);
+}
+
+BufferAndMemory* core_createUniformBufferPerImage(Core* self, size_t size) {
   const PhysicalDevice* physDevice = physicalDevices_selected(&self->physDevices);
   u32 maxUniformBufferRange = physDevice->devProps.limits.maxUniformBufferRange;
   if (size > maxUniformBufferRange)
     LOG_ERRORf("Requested uniform buffer size [%zu] exceeds the device limit [%u]", size, maxUniformBufferRange);
 
-  BufferAndMemory* bams = malloc(MAX_FRAMES_IN_FLIGHT * sizeof(BufferAndMemory));
+  BufferAndMemory* bams = malloc(self->numSwapchainImages * sizeof(BufferAndMemory));
   VkBufferUsageFlags usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
   VkMemoryPropertyFlags memProps = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 
-  for (u32 i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
+  for (u32 i = 0; i < self->numSwapchainImages; i++)
     bams[i] = bufferAndMemory_create(self->device, &physDevice->memProps, size, usage, memProps);
 
   return bams;
@@ -793,11 +824,11 @@ VkDescriptorPool core_createDescriptorPool(
     };
 
   VkDescriptorPoolCreateInfo poolInfo = {
-     .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-     .maxSets = maxSets,
-     .poolSizeCount = count,
-     .pPoolSizes = count ? poolSizes : NULL,
-   };
+    .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+    .maxSets = maxSets,
+    .poolSizeCount = count,
+    .pPoolSizes = count ? poolSizes : NULL,
+  };
 
   VkDescriptorPool ret;
   VkResult res = vkCreateDescriptorPool(self->device, &poolInfo, NULL, &ret);
@@ -821,29 +852,16 @@ VkDescriptorSetLayout core_createDescriptorSetLayout(Core* self, const VkDescrip
   return ret;
 }
 
-void core_createTextureFromData_2D(
-  Core* self,
-  const void* pixels,
-  VkFormat format,
-  VkExtent3D imageExtent,
-  Texture* tex,
-  bool isCubemap
-) {
-  u32 mipLevels = Core_createTextureImageFromData(self, tex, pixels, imageExtent, format, isCubemap);
+void core_createTextureFromData(Core* self, const TextureDescriptor* desc) {
+  u32 mipLevels = Core_createTextureImageFromData(self, desc);
 
-  VkImageAspectFlags aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT;
-  tex->baseImage.imageView = wrappersVk_createImageView(self->device, tex->baseImage.image, format, aspectFlags, mipLevels, isCubemap);
-
-  VkFilter magFilter = VK_FILTER_LINEAR;
-  VkFilter minFilter = VK_FILTER_LINEAR;
-  VkSamplerAddressMode addressMode = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-
-  tex->sampler = wrappersVk_createTextureSampler(self->device, magFilter, minFilter, addressMode);
+  desc->tex->baseImage.imageView = wrappersVk_createImageView(self->device, mipLevels, desc);
+  desc->tex->sampler = wrappersVk_createTextureSampler(self->device, desc);
 
   LOG_DEBUG("Created texture from data");
 }
 
-void core_createTextureFromFile_2D(Core* self, const char* path, Texture* tex, VkFormat format) {
+void core_createTextureFromFile(Core* self, const char* path, TextureDescriptor* desc) {
   int imageWidth = 0;
   int imageHeight = 0;
   int imageChannels = 0;
@@ -860,52 +878,39 @@ void core_createTextureFromFile_2D(Core* self, const char* path, Texture* tex, V
     .height = (u32)(imageHeight),
     .depth  = 1,
   };
+  desc->imgExtent = imageExtent;
+  desc->aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT;
 
-  u32 mipLevels = Core_createTextureImageFromData(self, tex, pixels, imageExtent, format, false);
+  u32 mipLevels = Core_createTextureImageFromData(self, desc);
 
   stbi_image_free(pixels);
 
-  VkImageAspectFlags aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT;
-  tex->baseImage.imageView = wrappersVk_createImageView(self->device, tex->baseImage.image, format, aspectFlags, mipLevels, false);
-
-  VkFilter magFilter = VK_FILTER_LINEAR;
-  VkFilter minFilter = VK_FILTER_LINEAR;
-  VkSamplerAddressMode addressMode = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-
-  tex->sampler = wrappersVk_createTextureSampler(self->device, magFilter, minFilter, addressMode);
+  desc->tex->baseImage.imageView = wrappersVk_createImageView(self->device, mipLevels, desc);
+  desc->tex->sampler = wrappersVk_createTextureSampler(self->device, desc);
 
   LOG_DEBUGf("Created texture from [%s]", path);
 }
 
-void core_createTextureEmpty_2D(
+void core_createTextureEmpty(
   Core* self,
-  Texture* tex,
-  VkExtent2D size,
   VkImageUsageFlags usage,
-  VkFormat format
+  const TextureDescriptor* desc
 ) {
   VkMemoryPropertyFlagBits propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-  VkExtent3D imageExtent = {.width = size.width, .height = size.height, .depth = 1};
   u32 mipLevels = 1;
-  Core_createImage(self, tex, imageExtent, format, usage, propertyFlags, mipLevels, false);
-
-  VkImageAspectFlags aspectFlags = usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
-  tex->baseImage.imageView = wrappersVk_createImageView(self->device, tex->baseImage.image, format, aspectFlags, mipLevels, false);
-
-  VkFilter magFilter = VK_FILTER_LINEAR;
-  VkFilter minFilter = VK_FILTER_LINEAR;
-  VkSamplerAddressMode addressMode = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+  Core_createImage(self, usage, propertyFlags, mipLevels, desc);
+  desc->tex->baseImage.imageView = wrappersVk_createImageView(self->device, mipLevels, desc);
 
   if (usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) {
     VkImageLayout oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     VkImageLayout newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    Core_transitionImageLayout(self,tex, format, 1, mipLevels, oldLayout, newLayout);
-    tex->baseImage.layout = newLayout;
+    Core_transitionImageLayout(self,desc->tex, desc->format, 1, mipLevels, oldLayout, newLayout);
+    desc->tex->baseImage.layout = newLayout;
   } else {
-    tex->sampler = wrappersVk_createTextureSampler(self->device, magFilter, minFilter, addressMode);
+    desc->tex->sampler = wrappersVk_createTextureSampler(self->device, desc);
   }
 
-  LOG_DEBUGf("Created [%ux%u] texture", size.width, size.height);
+  LOG_DEBUGf("Created [%s] [%ux%ux%u] texture", string_VkImageType(desc->imgType), desc->imgExtent.width, desc->imgExtent.height, desc->imgExtent.depth);
 }
 
 void core_beginDynamicRendering(

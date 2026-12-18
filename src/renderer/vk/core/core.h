@@ -8,6 +8,7 @@
 
 typedef struct GLFWwindow GLFWwindow;
 typedef struct Texture Texture;
+typedef struct TextureDescriptor TextureDescriptor;
 
 typedef struct Core {
   struct {
@@ -40,7 +41,8 @@ VkCommandBuffer* core_allocateCommandBuffers(Core* self, u32 count);
 VkCommandBuffer core_allocateCommandBuffer(Core* self);
 void core_freeCommandBuffers(Core* self, VkCommandBuffer* cmdBufs, u32 count);
 void core_freeCommandBuffer(Core* self, VkCommandBuffer cmdBuf);
-BufferAndMemory* core_createUniformBuffers(Core* self, size_t size);
+void core_submitCopyCommand(Core* self);
+BufferAndMemory* core_createUniformBufferPerImage(Core* self, size_t size);
 
 VkDescriptorPool core_createDescriptorPool(
   Core* self,
@@ -55,17 +57,19 @@ VkDescriptorSetLayout core_createDescriptorSetLayout(
   u32 numLayoutBindings
 );
 
-void core_createTextureFromData_2D(
+void core_createTextureFromData(Core* self, const TextureDescriptor* desc);
+
+void core_createTextureFromFile(
   Core* self,
-  const void* pixels,
-  VkFormat format,
-  VkExtent3D imageExtent,
-  Texture* tex,
-  bool isCubemap
+  const char* path,
+  TextureDescriptor* desc
 );
 
-void core_createTextureFromFile_2D(Core* self, const char* path, Texture* tex, VkFormat format);
-void core_createTextureEmpty_2D(Core* self, Texture* tex, VkExtent2D size, VkImageUsageFlags usage, VkFormat format);
+void core_createTextureEmpty(
+  Core* self,
+  VkImageUsageFlags usage,
+  const TextureDescriptor* desc
+);
 
 void core_beginDynamicRendering(
   Core* self,

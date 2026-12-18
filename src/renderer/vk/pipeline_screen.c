@@ -44,8 +44,14 @@ static void PipelineScreen_createDescriptorSetLayouts(PipelineScreen* self, Core
   LOG_DEBUG_VERBOSE("Created Screen Pipeline set layouts");
 }
 
-static void PipelineScreen_allocateDescriptorSets(PipelineScreen* self, VkDescriptorSet* descSets, u32 numDescSets, u32 descSetLayoutIdx) {
+static void PipelineScreen_allocateDescriptorSets(
+  PipelineScreen* self,
+  VkDescriptorSet* descSets,
+  u32 numDescSets,
+  u32 descSetLayoutIdx
+) {
   VkDescriptorSetLayout* layouts = malloc(numDescSets * sizeof(VkDescriptorSetLayout));
+
   for (u32 i = 0; i < numDescSets; i++)
     layouts[i] = self->descSetLayouts[descSetLayoutIdx];
 
@@ -194,18 +200,18 @@ static void PipelineScreen_createPipeline(PipelineScreen* self, const PipelineDe
 }
 
 void pipelineScreen_updateDescriptorSets_UBO(PipelineScreen* self, BufferAndMemory* ubos) {
-  VkDescriptorBufferInfo bufferInfoUBOs[MAX_FRAMES_IN_FLIGHT];
+  VkDescriptorBufferInfo* bufferInfoUBOs = malloc(self->numImages * sizeof(VkDescriptorBufferInfo));
 
-  for (u32 i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+  for (u32 i = 0; i < self->numImages; i++) {
     bufferInfoUBOs[i].buffer = ubos[i].buffer;
     bufferInfoUBOs[i].offset = 0;
     bufferInfoUBOs[i].range = VK_WHOLE_SIZE;
   }
 
-  VkWriteDescriptorSet writeDescriptorSets[MAX_FRAMES_IN_FLIGHT * BindingSet0_BindingSet0Num];
-  u32 writeDescriptorSetsCount = MAX_FRAMES_IN_FLIGHT * BindingSet0_BindingSet0Num;
+  const u32 writeDescriptorSetsCount = self->numImages * BindingSet0_BindingSet0Num;
+  VkWriteDescriptorSet* writeDescriptorSets = malloc(writeDescriptorSetsCount * sizeof(VkWriteDescriptorSet));
 
-  for (u32 i = 0, wdsIdx = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+  for (u32 i = 0, wdsIdx = 0; i < self->numImages; i++) {
     VkDescriptorSet dstSet = self->descSetsUBO[i];
 
     writeDescriptorSets[wdsIdx++] = (VkWriteDescriptorSet){
@@ -220,6 +226,9 @@ void pipelineScreen_updateDescriptorSets_UBO(PipelineScreen* self, BufferAndMemo
   }
 
   vkUpdateDescriptorSets(self->device, writeDescriptorSetsCount, writeDescriptorSets, 0, NULL);
+
+  free(bufferInfoUBOs);
+  free(writeDescriptorSets);
 }
 
 void pipelineScreen_updateDescriptorSets_Textures(PipelineScreen* self, Texture* texGrid, Texture* texSkybox) {
@@ -236,10 +245,10 @@ void pipelineScreen_updateDescriptorSets_Textures(PipelineScreen* self, Texture*
     }
   };
 
-  VkWriteDescriptorSet writeDescriptorSets[MAX_FRAMES_IN_FLIGHT * BindingSet1_BindingSet1Num];
-  u32 writeDescriptorSetsCount = MAX_FRAMES_IN_FLIGHT * BindingSet1_BindingSet1Num;
+  const u32 writeDescriptorSetsCount = 1 * BindingSet1_BindingSet1Num;
+  VkWriteDescriptorSet* writeDescriptorSets = malloc(writeDescriptorSetsCount * sizeof(VkWriteDescriptorSet));
 
-  for (u32 i = 0, wdsIdx = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+  for (u32 i = 0, wdsIdx = 0; i < 1; i++) {
     writeDescriptorSets[wdsIdx++] = (VkWriteDescriptorSet){
       .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
       .dstSet = self->descSetTextures,
@@ -262,15 +271,19 @@ void pipelineScreen_updateDescriptorSets_Textures(PipelineScreen* self, Texture*
   }
 
   vkUpdateDescriptorSets(self->device, writeDescriptorSetsCount, writeDescriptorSets, 0, NULL);
+
+  free(writeDescriptorSets);
 }
 
 PipelineScreen pipelineScreen_create(const PipelineDescriptor* desc) {
   PipelineScreen self = {0};
+  self.numImages = desc->core->numSwapchainImages;
   self.device = desc->core->device;
   self.descPool = desc->descPool;
+  self.descSetsUBO = malloc(self.numImages * sizeof(self.descSetsUBO[0]));
 
   PipelineScreen_createDescriptorSetLayouts(&self, desc->core);
-  PipelineScreen_allocateDescriptorSets(&self, self.descSetsUBO, MAX_FRAMES_IN_FLIGHT, 0);
+  PipelineScreen_allocateDescriptorSets(&self, self.descSetsUBO, self.numImages, 0);
   PipelineScreen_allocateDescriptorSets(&self, &self.descSetTextures, 1, 1);
   PipelineScreen_createPipeline(&self, desc);
 
@@ -293,19 +306,12 @@ void pipelineScreen_updateDescriptorSets(
   pipelineScreen_updateDescriptorSets_Textures(self, texGrid, texSkybox);
 }
 
-void pipelineScreen_updateUniformBuffers(
-  PipelineScreen* self,
-  const PipelineScreenUniformBufferDescriptor* uboDesc,
-  BufferAndMemory* ubo
-) {
-  bufferAndMemory_update(ubo, self->device, uboDesc, sizeof(*uboDesc));
-}
-
 void pipelineScreen_destroy(PipelineScreen* self) {
   for (u32 i = 0; i < 2; i++)
     vkDestroyDescriptorSetLayout(self->device, self->descSetLayouts[i], NULL);
   vkDestroyPipelineLayout(self->device, self->pipelineLayout, NULL);
   vkDestroyPipeline(self->device, self->pipeline, NULL);
+  free(self->descSetsUBO);
   LOG_DEBUG_VERBOSE("Destroyed pipeline");
 }
 

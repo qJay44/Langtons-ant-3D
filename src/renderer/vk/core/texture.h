@@ -12,11 +12,25 @@ typedef struct Texture {
   VkSampler sampler;
 } Texture;
 
+typedef struct TextureDescriptor {
+  Texture* tex;
+  VkImageType imgType;
+  VkExtent3D imgExtent;
+  VkFormat format;
+  VkFilter magFilter;
+  VkFilter minFilter;
+  VkImageAspectFlags aspectFlags;
+  VkSamplerAddressMode addressMode;
+  const void* pixels;
+  bool isCubemap;
+} TextureDescriptor;
+
 Texture texture_create(Core* core);
 Texture texture_createNamed(Core* core, const char* name);
 
 void texture2D_loadFromMemory(Texture* self, const void* data, size_t dataSize, bool isSRGB);
 void texture2D_loadFromFile(Texture* self, const char* path, bool isSRGB);
+void textureCubemap_loadFromFile(Texture* self, const char* path);
 
 void texture_imageMemoryBarrier(
   Texture* self,

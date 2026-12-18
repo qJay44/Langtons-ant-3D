@@ -1,15 +1,12 @@
 #include "renderer_vk.h"
+#include "shader.h"
+
+#include "core/camera.h"
+#include "core/core.h" // Another core folder...
+#include "core/light.h"
 #include "renderer/vk/pipeline_screen.h"
 #include "renderer/vk/utils_vk.h"
 #include "renderer/vk/wrappers_vk.h"
-#include "shader.h"
-
-#define GLFW_INCLUDE_VULKAN
-#include <GLFW/glfw3.h>
-#include "core/core.h" // Another core folder...
-#include "core/camera.h"
-#include "core/light.h"
-#include "pipeline_descriptor.h"
 
 typedef struct RendererVK {
   RendererBase base;
@@ -18,15 +15,15 @@ typedef struct RendererVK {
   Core* core;
   VkDevice device;
   Queue queue;
+  u32 numImages;
   VkShaderModule shaderModuleScreenVS;
   VkShaderModule shaderModuleScreenFS;
   VkDescriptorPool descriptorPool;
   PipelineScreen pipelineScreen;
   VkCommandBuffer* cmdBufsScreen;
   BufferAndMemory* uniformBuffers;
-// TODO: -->
-  Texture* textureGrid;
-  Texture* textureSkybox;
+  Texture textureGrid;
+  Texture textureSkybox;
 } RendererVK;
 
 static void vk_createShaders(RendererVK* self) {
@@ -36,11 +33,11 @@ static void vk_createShaders(RendererVK* self) {
 }
 
 static void vk_createDescriptorPool(RendererVK* self) {
-  u32 commonCount = MAX_FRAMES_IN_FLIGHT;
-  u32 maxSets = commonCount + 1; // set 0: uniforms per image, set 1: global textures
+  u32 commonCount = self->numImages;
+  u32 maxSets = commonCount + 1; // set 0: uniforms per image, set 1: textures
 
   u32 textureCount = 2; // Grid and Skybox
-  u32 uniformBufferCount = commonCount * 1; // 1 global UBO
+  u32 uniformBufferCount = commonCount * 1; // 1 UBO per image
 
   self->descriptorPool = core_createDescriptorPool(self->core, textureCount, uniformBufferCount, maxSets);
   LOG_DEBUG("Created descriptor pool");
@@ -61,12 +58,11 @@ static void vk_createPipeline(RendererVK* self) {
 }
 
 static void vk_createUniformBuffers(RendererVK* self) {
-  self->uniformBuffers = core_createUniformBuffers(self->core, sizeof(PipelineScreenUniformBufferDescriptor));
-  pipelineScreen_updateDescriptorSets(&self->pipelineScreen, self->uniformBuffers, self->textureGrid, self->textureSkybox);
+  self->uniformBuffers = core_createUniformBufferPerImage(self->core, sizeof(PipelineScreenUniformData));
 }
 
 static void vk_allocateCommandBuffers(RendererVK* self) {
-  self->cmdBufsScreen = core_allocateCommandBuffers(self->core, MAX_FRAMES_IN_FLIGHT);
+  self->cmdBufsScreen = core_allocateCommandBuffers(self->core, self->numImages);
 }
 
 static void vk_beginRendering(
@@ -96,13 +92,12 @@ static void vk_endRendering(RendererVK* self, VkCommandBuffer cmdBuf) {
 }
 
 static void vk_recordScreenCommandBuffers(RendererVK* self) {
-  for (u32 i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+  for (u32 i = 0; i < self->numImages; i++) {
     VkCommandBuffer cmdBuf = self->cmdBufsScreen[i];
     wrappersVk_beginCommandBuffer(cmdBuf, VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT);
 
-    baseImage_transitionOldToNewLayout(&self->core->swapchainImages[i],
+    baseImage_transitionToNewLayout(&self->core->swapchainImages[i],
       cmdBuf,
-      VK_IMAGE_LAYOUT_UNDEFINED,
       VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
     vk_beginRendering(self, cmdBuf, self->core->swapchainImages[i].imageView, NULL, true);
@@ -112,14 +107,14 @@ static void vk_recordScreenCommandBuffers(RendererVK* self) {
 
     baseImage_transitionToNewLayout(&self->core->swapchainImages[i],
       cmdBuf,
-      VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+      VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 
     wrappersVk_endCommandBufferErrMsg(cmdBuf, "Failed to record command buffer");
   }
 }
 
-static void vk_updateUniformBuffers(RendererVK* self, const FrameData* frameData) {
-  PipelineScreenUniformBufferDescriptor uboDesc = {
+static void vk_updateUniformBuffers(RendererVK* self, const FrameData* frameData, u32 imageIndex) {
+  PipelineScreenUniformData uboDesc = {
     .camInvPV = frameData->cam->pvInv,
     .lightDir = vec4s_from_vec3s(frameData->light->dir),
     .lightColor = vec4s_from_vec3s(frameData->light->color),
@@ -128,16 +123,16 @@ static void vk_updateUniformBuffers(RendererVK* self, const FrameData* frameData
     .enabledShadows = frameData->enabledShadows,
   };
 
-  pipelineScreen_updateUniformBuffers(&self->pipelineScreen, &uboDesc, self->uniformBuffers);
+  bufferAndMemory_update(&self->uniformBuffers[imageIndex], self->device, &uboDesc, sizeof(PipelineScreenUniformData));
 }
 
 static void vk_freeCommandBuffers(RendererVK* self) {
-  core_freeCommandBuffers(self->core, self->cmdBufsScreen, MAX_FRAMES_IN_FLIGHT);
-  free(self->cmdBufsScreen);
+  core_freeCommandBuffers(self->core, self->cmdBufsScreen, self->numImages);
 }
 
 static void vk_destroyUniformBuffers(RendererVK* self) {
-  bufferAndMemory_destroy(self->uniformBuffers, self->device);
+  for (u32 i = 0; i < self->numImages; i++)
+    bufferAndMemory_destroy(&self->uniformBuffers[i], self->device);
   free(self->uniformBuffers);
   LOG_DEBUG("Destroyed uniform buffers");
 }
@@ -163,7 +158,8 @@ static void RendererVK_Init(RendererBase* renderer) {
 
   self->core = core_create("MyProgram", self->base.window);
   self->device = self->core->device;
-  self->queue = self->queue;
+  self->queue = self->core->queue;
+  self->numImages = self->core->numSwapchainImages;
 
   vk_createShaders(self);
   vk_createDescriptorPool(self);
@@ -171,29 +167,68 @@ static void RendererVK_Init(RendererBase* renderer) {
   vk_createUniformBuffers(self);
 
   vk_allocateCommandBuffers(self);
-  vk_recordScreenCommandBuffers(self);
 
-  assert(0);
   LOG_DEBUG("Initialized Vulkan renderer")
 }
 
-static void RendererVK_BeginFrame(RendererBase* renderer, const FrameData* frameData) {
-  RendererVK* self = (RendererVK*)renderer;
-
-  u32 imageIndex = queue_acquireNextImage(&self->queue);
-  vk_updateUniformBuffers(self, frameData);
-
-  queue_submitAsync(&self->queue, self->cmdBufsScreen, MAX_FRAMES_IN_FLIGHT, imageIndex);
-  queue_present(&self->queue, imageIndex);
-}
-
 static void RendererVK_CreateGrid(RendererBase* renderer, int dimSize) {
+  RendererVK* self = (RendererVK*)renderer;
+  self->gridDimSize = dimSize;
+
+  self->textureGrid = texture_createNamed(self->core, "Grid");
+
+  TextureDescriptor gridDesc = {
+    .tex = &self->textureGrid,
+    .imgType = VK_IMAGE_TYPE_3D,
+    .imgExtent = {
+      .width  = dimSize,
+      .height = dimSize,
+      .depth  = dimSize,
+    },
+    .format = VK_FORMAT_R8_UINT,
+    .magFilter = VK_FILTER_NEAREST,
+    .minFilter = VK_FILTER_NEAREST,
+    .aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
+    .addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+  };
+
+  VkImageUsageFlags gridUsage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+  core_createTextureEmpty(self->core, gridUsage, &gridDesc);
+
+  wrappersVk_beginCommandBuffer(self->core->copyCmdBuf, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
+  baseImage_transitionToNewLayout(&self->textureGrid.baseImage, self->core->copyCmdBuf, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  wrappersVk_endCommandBufferErrMsg(self->core->copyCmdBuf, "Failed to transition grid image layout");
+  core_submitCopyCommand(self->core);
+
+  // This probably should be done somewhere else
+  self->textureSkybox = texture_createNamed(self->core, "Skybox");
+  textureCubemap_loadFromFile(&self->textureSkybox, "res/tex/cubemaps/Cubemap_Sky_01-512x512.png");
+
+  pipelineScreen_updateDescriptorSets(&self->pipelineScreen, self->uniformBuffers, &self->textureGrid, &self->textureSkybox);
+  vk_recordScreenCommandBuffers(self);
+
+  LOG_DEBUG("Created grid")
 }
 
 static void RendererVK_UpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max, const void* gridBuffer) {
 }
 
 static void RendererVK_DeleteGrid(RendererBase* renderer) {
+  RendererVK* self = (RendererVK*)renderer;
+
+  vkDeviceWaitIdle(self->device);
+  texture_destroy(&self->textureGrid);
+  LOG_DEBUG("Deleted grid")
+}
+
+static void RendererVK_BeginFrame(RendererBase* renderer, const FrameData* frameData) {
+  RendererVK* self = (RendererVK*)renderer;
+
+  u32 imageIndex = queue_acquireNextImage(&self->queue);
+  vk_updateUniformBuffers(self, frameData, imageIndex);
+
+  queue_submitAsync(&self->queue, &self->cmdBufsScreen[imageIndex], 1, imageIndex);
+  queue_present(&self->queue, imageIndex);
 }
 
 static void RendererVK_EndFrame(RendererBase* renderer) {
@@ -201,7 +236,10 @@ static void RendererVK_EndFrame(RendererBase* renderer) {
 }
 
 static void RendererVK_Destroy(RendererBase* renderer) {
+  LOG_DEBUG("---------------------------------------- Destroying Vulkan renderer ----------------------------------------");
   RendererVK* self = (RendererVK*)renderer;
+
+  texture_destroy(&self->textureSkybox);
 
   vk_freeCommandBuffers(self);
 

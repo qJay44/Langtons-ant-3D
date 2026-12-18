@@ -3,6 +3,8 @@
 
 #include "vulkan/vulkan_core.h"
 
+typedef struct TextureDescriptor TextureDescriptor;
+
 void wrappersVk_beginCommandBuffer(VkCommandBuffer commandBuffer, VkCommandBufferUsageFlags usageFlags);
 void wrappersVk_endCommandBuffer(VkCommandBuffer commandBuffer);
 void wrappersVk_endCommandBufferErrMsg(VkCommandBuffer commandBuffer, const char* errMsg);
@@ -32,18 +34,13 @@ void wrappersVk_imageMemBarrier2(
 
 VkImageView wrappersVk_createImageView(
   VkDevice device,
-  VkImage image,
-  VkFormat format,
-  VkImageAspectFlags aspectFlags,
   u32 mipLevels,
-  bool isCubemap
+  const TextureDescriptor* desc
 );
 
 VkSampler wrappersVk_createTextureSampler(
   VkDevice device,
-  VkFilter magFilter,
-  VkFilter minFilter,
-  VkSamplerAddressMode addressMode
+  const TextureDescriptor* desc
 );
 
 #endif

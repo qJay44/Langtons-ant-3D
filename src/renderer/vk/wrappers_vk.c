@@ -1,5 +1,6 @@
 #include "wrappers_vk.h"
 
+#include "renderer/vk/core/texture.h"
 #include "utils_vk.h"
 
 void wrappersVk_beginCommandBuffer(VkCommandBuffer commandBuffer, VkCommandBufferUsageFlags usageFlags) {
@@ -391,18 +392,17 @@ void wrappersVk_imageMemBarrier2(
 
 VkImageView wrappersVk_createImageView(
   VkDevice device,
-  VkImage image,
-  VkFormat format,
-  VkImageAspectFlags aspectFlags,
   u32 mipLevels,
-  bool isCubemap
+  const TextureDescriptor* desc
 ) {
+  VkImageViewType viewType = desc->imgType == VK_IMAGE_TYPE_3D ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
+
   VkImageViewCreateInfo viewCreateInfo = {
     .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
     .flags = 0,
-    .image = image,
-    .viewType = isCubemap ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D,
-    .format = format,
+    .image = desc->tex->baseImage.image,
+    .viewType = desc->isCubemap ? VK_IMAGE_VIEW_TYPE_CUBE : viewType,
+    .format = desc->format,
     .components = {
       .r = VK_COMPONENT_SWIZZLE_IDENTITY,
       .g = VK_COMPONENT_SWIZZLE_IDENTITY,
@@ -410,11 +410,11 @@ VkImageView wrappersVk_createImageView(
       .a = VK_COMPONENT_SWIZZLE_IDENTITY,
     },
     .subresourceRange = {
-      .aspectMask = aspectFlags,
+      .aspectMask = desc->aspectFlags,
       .baseMipLevel = 0,
       .levelCount = mipLevels,
       .baseArrayLayer = 0,
-      .layerCount = isCubemap ? 6u : 1u,
+      .layerCount = desc->isCubemap ? 6u : 1u,
     },
   };
 
@@ -427,18 +427,21 @@ VkImageView wrappersVk_createImageView(
 
 VkSampler wrappersVk_createTextureSampler(
   VkDevice device,
-  VkFilter magFilter,
-  VkFilter minFilter,
-  VkSamplerAddressMode addressMode
+  const TextureDescriptor* desc
 ) {
+  // Maybe add this to the TextureDescriptor
+  VkSamplerMipmapMode mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+  if (desc->magFilter == VK_FILTER_NEAREST && desc->minFilter == VK_FILTER_NEAREST)
+    mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+
   VkSamplerCreateInfo samplerInfo = {
     .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-    .magFilter = magFilter,
-    .minFilter = minFilter,
-    .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
-    .addressModeU = addressMode,
-    .addressModeV = addressMode,
-    .addressModeW = addressMode,
+    .magFilter = desc->magFilter,
+    .minFilter = desc->minFilter,
+    .mipmapMode = mipmapMode,
+    .addressModeU = desc->addressMode,
+    .addressModeV = desc->addressMode,
+    .addressModeW = desc->addressMode,
     .mipLodBias = 0.f,
     .anisotropyEnable = VK_FALSE,
     .compareEnable = VK_FALSE,

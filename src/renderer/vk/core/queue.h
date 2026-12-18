@@ -22,7 +22,6 @@ u32 queue_acquireNextImage(Queue* self);
 
 void queue_submitSync(Queue* self, VkCommandBuffer cmdBuf);
 void queue_submitAsync(Queue* self, VkCommandBuffer* cmdBufs, u32 numCmdBufs, u32 imageIndex);
-void queue_submitAsyncSingle(Queue* self, VkCommandBuffer cmdBus, u32 imageIndex);
 void queue_present(Queue* self, u32 imageIndex);
 void queue_waitIdle(Queue* self);
 void queue_destroy(Queue* self);
