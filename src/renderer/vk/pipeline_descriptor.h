@@ -8,7 +8,6 @@ typedef struct Core Core;
 typedef struct PipelineDescriptor {
   Core* core;
   VkDescriptorPool descPool;
-  VkShaderModule vs, fs;
   VkExtent2D windowExtent;
   VkFormat colorFormat;
   VkFormat depthFormat;

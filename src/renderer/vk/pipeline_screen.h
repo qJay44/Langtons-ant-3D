@@ -15,6 +15,8 @@ typedef struct PipelineScreen {
   VkDescriptorSetLayout descSetLayouts[2]; // UBO, Textures
   VkDescriptorSet* descSetsUBO;
   VkDescriptorSet descSetTextures;
+  VkShaderModule vs;
+  VkShaderModule fs;
 } PipelineScreen;
 
 typedef struct PipelineScreenUniformData {

@@ -22,7 +22,7 @@ Texture texture_createNamed(Core* core, const char* name) {
   return self;
 }
 
-void texture2D_loadFromMemory(Texture* self, const void* data, size_t dataSize, bool isSRGB) {
+void texture2D_loadFromMemory(Texture* self, const void* data, size_t dataSize, VkFormat format) {
   assert(self->core);
 
   int imgWidth, imgHeight, imgChannels;
@@ -31,7 +31,7 @@ void texture2D_loadFromMemory(Texture* self, const void* data, size_t dataSize, 
   TextureDescriptor desc = {
     .tex = self,
     .imgType = VK_IMAGE_TYPE_2D,
-    .format = isSRGB ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM,
+    .format = format,
     .imgExtent = {
       .width  = (u32)(imgWidth),
       .height = (u32)(imgHeight),

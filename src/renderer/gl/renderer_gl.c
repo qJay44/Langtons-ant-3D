@@ -5,27 +5,38 @@
 
 #include "cglm/struct/cam.h"
 #include "cglm/struct/vec2.h"
-#include "core/window.h"
-#include "glad/gl.h"
-#include "renderer/gl/texture/texture3D.h"
-#include "text.h"
 #include "core/camera.h"
 #include "core/light.h"
+#include "core/text/text.h"
+#include "core/window.h"
+#include "glad/gl.h"
+#include "renderer/gl/mesh/mesh.h"
+#include "renderer/gl/texture/texture2D.h"
+#include "renderer/gl/texture/texture3D.h"
 #include "sim/ant.h"
 #include "sim/grid.h"
 #include "texture/textureCubemap.h"
 
-typedef struct {
+#define NUM_TEXTS 5
+
+typedef struct TextGL {
+  Text text;
+  MeshArrays mesh;
+  Shader* shader;
+} TextGL;
+
+typedef struct GUI {
   Font font;
   Texture2D texAtlasMinecraft;
-  Text textFps;
-  Text textSteps;
-  Text textInstances;
-  Text textStepsPerFrame;
-  Text textStates;
+  TextGL* textFps;
+  TextGL* textSteps;
+  TextGL* textActiveVoxels;
+  TextGL* textStepsPerFrame;
+  TextGL* textStates;
+  TextGL texts[NUM_TEXTS];
 } GUI;
 
-typedef struct {
+typedef struct RendererGL {
   RendererBase base;
   VAO vaoScreen;
   Texture3D textureGrid;
@@ -34,40 +45,96 @@ typedef struct {
   Shader shaderText;
   TextureCubemap textureSkybox;
   GUI gui;
-} RendererVK;
+} RendererGL;
 
-static void createGui(GUI* gui) {
-  gui->font = font_create("res/fonts/Minecraft.otf", 22, 0);
+static void gl_createGui(RendererGL* self) {
+  self->gui.font = font_create("res/fonts/Minecraft.otf", 22, 0);
 
   TextureDescriptor atlasDesc = texture2D_defaultDesc;
   atlasDesc.internalFormat = GL_R8;
   atlasDesc.format = GL_RED;
 
   image2D atlasImg = {
-    .width = gui->font.atlasSize,
-    .height = gui->font.atlasSize,
-    .pixels = gui->font.atlasBuf,
+    .width = self->gui.font.atlasSize,
+    .height = self->gui.font.atlasSize,
+    .pixels = self->gui.font.atlasBuf,
   };
 
-  gui->texAtlasMinecraft = texture2D_createFromMemory(&atlasDesc, &atlasImg);
-  gui->textFps           = text_create(&gui->font, gui->texAtlasMinecraft, "60");
-  gui->textSteps         = text_create(&gui->font, gui->texAtlasMinecraft, "0");
-  gui->textInstances     = text_create(&gui->font, gui->texAtlasMinecraft, "0");
-  gui->textStepsPerFrame = text_create(&gui->font, gui->texAtlasMinecraft, "0");
-  gui->textStates        = text_create(&gui->font, gui->texAtlasMinecraft, "0");
+  self->gui.texAtlasMinecraft = texture2D_createFromMemory(&atlasDesc, &atlasImg);
+
+  for (u32 i = 0; i < NUM_TEXTS; i++) {
+    MeshData meshData = {0};
+    meshData.verticesSize = sizeof(VertexPT) * TEXT_MAX_VERTICES;
+    meshData.layout = PT_LAYOUT;
+
+    self->gui.texts[i].text = text_create(&self->gui.font, "0");
+    self->gui.texts[i].mesh = meshArrays_create(&meshData, GL_DYNAMIC_DRAW);
+    self->gui.texts[i].shader = &self->shaderText;
+  }
+
+  self->gui.textFps           = &self->gui.texts[0];
+  self->gui.textSteps         = &self->gui.texts[1];
+  self->gui.textActiveVoxels  = &self->gui.texts[2];
+  self->gui.textStepsPerFrame = &self->gui.texts[3];
+  self->gui.textStates        = &self->gui.texts[4];
+
+  vec2s winSize = windowGetSizef(self->base.window);
+  self->gui.textFps->text.pos = glms_vec2_mul(winSize, (vec2s){{0.975f, 0.97f}});
+  self->gui.textSteps->text.pos = glms_vec2_mul(winSize, (vec2s){{0.005f, 0.97f}});
+
+  text_setPosUnderOther(&self->gui.textActiveVoxels->text, &self->gui.textSteps->text, (vec2s){{0.f, -20.f}});
+  text_setPosUnderOther(&self->gui.textStepsPerFrame->text, &self->gui.textActiveVoxels->text, (vec2s){{0.f, -20.f}});
+  text_setPosUnderOther(&self->gui.textStates->text, &self->gui.textStepsPerFrame->text, (vec2s){{0.f, -20.f}});
 }
 
-static void deleteGui(GUI* gui) {
-  font_delete(&gui->font);
-  text_delete(&gui->textFps);
-  text_delete(&gui->textSteps);
-  text_delete(&gui->textInstances);
-  text_delete(&gui->textStepsPerFrame);
-  text_delete(&gui->textStates);
+static void gl_updateGui(RendererGL* self, const FrameData* frameData) {
+  text_setTexti(&self->gui.textFps->text, (int)(1.f / frameData->dt));
+  text_setTextFmt(&self->gui.textSteps->text, "Steps: %zu", frameData->ant->steps);
+  text_setTextFmt(&self->gui.textActiveVoxels->text, "Voxels: %zu", frameData->grid->activeVoxels);
+  text_setTextFmt(&self->gui.textStepsPerFrame->text, "Speed: x%zu", frameData->ant->stepsPerFrame);
+  text_setTextFmt(&self->gui.textStates->text, "States: %d / %d", frameData->ant->activeStates, ANT_MAX_STATES);
+
+  for (u32 i = 0; i < NUM_TEXTS; i++) {
+    TextGL* text = &self->gui.texts[i];
+
+    MeshData meshData = {
+      .vertices = (float*)text->text.vertices,
+      .verticesSize = text->text.activeVertices * sizeof(VertexPT),
+      .layout = PT_LAYOUT,
+    };
+
+    meshArrays_updateBufferVBO(&self->gui.texts[i].mesh, &meshData, 0);
+  }
+}
+
+static void gl_drawGui(RendererGL* self) {
+  glDepthMask(GL_FALSE);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+  for (u32 i = 0; i < NUM_TEXTS; i++) {
+    TextGL* text = &self->gui.texts[i];
+    shader_setUniform3f(text->shader, "u_color", text->text.color.raw);
+    shader_setUniform3f(text->shader, "u_colorOutline", text->text.colorOutline.raw);
+    glBindTextureUnit(0, self->gui.texAtlasMinecraft);
+
+    meshArrays_draw(&text->mesh, text->shader);
+  }
+
+  glDepthMask(GL_TRUE);
+  glDisable(GL_BLEND);
+}
+
+static void gl_deleteGui(RendererGL* self) {
+  for (u32 i = 0; i < NUM_TEXTS; i++)
+    meshArrays_delete(&self->gui.texts[i].mesh);
+
+  texture2D_delete(&self->gui.texAtlasMinecraft);
+  font_delete(&self->gui.font);
 }
 
 static void RendererGL_Init(RendererBase* renderer) {
-  RendererVK* self = (RendererVK*)renderer;
+  RendererGL* self = (RendererGL*)renderer;
 
   vec2s winSize = windowGetSizef(renderer->window);
 
@@ -82,24 +149,22 @@ static void RendererGL_Init(RendererBase* renderer) {
   skyboxDesc.internalFormat = GL_SRGB8;
   self->textureSkybox = textureCubemap_createFromImagep(&skyboxDesc, "res/tex/cubemaps/Cubemap_Sky_01-512x512.png");
 
-  createGui(&self->gui);
-  self->gui.textFps.pos = glms_vec2_mul(winSize, (vec2s){{0.975f, 0.97f}});
-  self->gui.textSteps.pos = glms_vec2_mul(winSize, (vec2s){{0.005f, 0.97f}});
-
-  text_setPosUnderOther(&self->gui.textInstances, &self->gui.textSteps, (vec2s){{0.f, -20.f}});
-  text_setPosUnderOther(&self->gui.textStepsPerFrame, &self->gui.textInstances, (vec2s){{0.f, -20.f}});
-  text_setPosUnderOther(&self->gui.textStates, &self->gui.textStepsPerFrame, (vec2s){{0.f, -20.f}});
+  gl_createGui(self);
 
   glDisable(GL_DEPTH_TEST);
   glDisable(GL_CULL_FACE);
 
   glViewport(0, 0, winSize.x, winSize.y);
 
+  // No resize
+  mat4s proj = glms_ortho(0.f, winSize.x, 0.f, winSize.y, -1.f, 1.f);
+  shader_setUniformMat4f(&self->shaderText, "u_proj", proj.raw);
+
   LOG_DEBUG("initialized OpenGL renderer");
 }
 
 static void RendererGL_CreateGrid(RendererBase* renderer, int dimSize) {
-  RendererVK* self = (RendererVK*)renderer;
+  RendererGL* self = (RendererGL*)renderer;
 
   TextureDescriptor gridDesc = {
     .target         = GL_TEXTURE_3D,
@@ -119,7 +184,7 @@ static void RendererGL_CreateGrid(RendererBase* renderer, int dimSize) {
 }
 
 static void RendererGL_UpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max, const void* gridBuffer) {
-  RendererVK* self = (RendererVK*)renderer;
+  RendererGL* self = (RendererGL*)renderer;
   GLuint width  = (max.x - min.x) + 1;
   GLuint height = (max.y - min.y) + 1;
   GLuint depth  = (max.z - min.z) + 1;
@@ -142,22 +207,16 @@ static void RendererGL_UpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max
 }
 
 static void RendererGL_DeleteGrid(RendererBase* renderer) {
-  RendererVK* self = (RendererVK*)renderer;
+  RendererGL* self = (RendererGL*)renderer;
   texture3D_delete(&self->textureGrid);
 }
 
 static void RendererGL_BeginFrame(RendererBase* renderer, const FrameData* frameData) {
-  RendererVK* self = (RendererVK*)renderer;
-  vec2s winSize = windowGetSizef(renderer->window);
+  RendererGL* self = (RendererGL*)renderer;
 
   // ----- Updates ----------------------------------------------------------------------------------------------------------------- //
 
-  // Do this on the app side?
-  text_setTexti(&self->gui.textFps, (int)(1.f / frameData->dt));
-  text_setTextFmt(&self->gui.textSteps, "Steps: %zu", frameData->ant->steps);
-  text_setTextFmt(&self->gui.textInstances, "Voxels: %zu", frameData->grid->activeVoxels);
-  text_setTextFmt(&self->gui.textStepsPerFrame, "Speed: x%zu", frameData->ant->stepsPerFrame);
-  text_setTextFmt(&self->gui.textStates, "States: %d / %d", frameData->ant->activeStates, ANT_MAX_STATES);
+  gl_updateGui(self, frameData);
 
   glClearColor(0.f, 0.f, 0.f, 1.f);
   glClear(GL_COLOR_BUFFER_BIT);
@@ -177,23 +236,9 @@ static void RendererGL_BeginFrame(RendererBase* renderer, const FrameData* frame
   glBindVertexArray(self->vaoScreen.id);
   glDrawArrays(GL_TRIANGLES, 0, 6);
 
-  // ----- Render text ------------------------------------------------------------------------------------------------------------- //
+  // ----- Render GUI -------------------------------------------------------------------------------------------------------------- //
 
-  mat4s proj = glms_ortho(0.f, winSize.x, 0.f, winSize.y, -1.f, 1.f);
-  shader_setUniformMat4f(&self->shaderText, "u_proj", proj.raw);
-
-  glDepthMask(GL_FALSE);
-  glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-  text_draw(&self->gui.textFps, &self->shaderText);
-  text_draw(&self->gui.textSteps, &self->shaderText);
-  text_draw(&self->gui.textStepsPerFrame, &self->shaderText);
-  text_draw(&self->gui.textInstances, &self->shaderText);
-  text_draw(&self->gui.textStates, &self->shaderText);
-
-  glDepthMask(GL_TRUE);
-  glDisable(GL_BLEND);
+  gl_drawGui(self);
 
   // --------------------------------------------------------------------------------------------------------------------------------- //
 }
@@ -203,9 +248,9 @@ static void RendererGL_EndFrame(RendererBase* renderer) {
 }
 
 static void RendererGL_Destroy(RendererBase* renderer) {
-  RendererVK* self = (RendererVK*)renderer;
+  RendererGL* self = (RendererGL*)renderer;
 
-  deleteGui(&self->gui);
+  gl_deleteGui(self);
   textureCubemap_delete(&self->textureSkybox);
   shader_delete(&self->shaderVoxel);
   shader_delete(&self->shaderText);
@@ -238,7 +283,7 @@ RendererBase* createRenderer_gl(int width, int height) {
 
   glfwMakeContextCurrent(window);
 
-  RendererVK* self = calloc(1, sizeof(RendererVK));
+  RendererGL* self = calloc(1, sizeof(RendererGL));
   if (!self)
     LOG_ERROR("Failed to allocate RendererGL");
 

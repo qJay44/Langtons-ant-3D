@@ -1,9 +1,10 @@
 #include "renderer_vk.h"
-#include "shader.h"
 
 #include "core/camera.h"
 #include "core/core.h" // Another core folder...
 #include "core/light.h"
+#include "core/vertex.h"
+#include "core/text/font.h"
 #include "renderer/vk/pipeline_screen.h"
 #include "renderer/vk/utils_vk.h"
 #include "renderer/vk/wrappers_vk.h"
@@ -22,24 +23,42 @@ typedef struct RendererVK {
   VkDevice device;
   Queue queue;
   u32 numImages;
-  VkShaderModule shaderModuleScreenVS;
-  VkShaderModule shaderModuleScreenFS;
   VkDescriptorPool descriptorPool;
   PipelineScreen pipelineScreen;
   BufferAndMemory* uniformBuffers;
-  Texture textureGrid;
+  Font fontMinecraft;
+  Texture textureGrid; // Has dedicated create and destroy functions
   Texture textureSkybox;
+  Texture textureAtlasMinecraft;
   UpdateInfo pendingUpdateInfo;
   BufferAndMemory* stagingGridBuffers;
+  BufferAndMemory* textVerticesBuffers;
   VkCommandBuffer* cmdBufsScreen;
   VkCommandBuffer* cmdBufsGrid;
   VkCommandBuffer submitList[2];
 } RendererVK;
 
-static void vk_createShaders(RendererVK* self) {
-  createShaderModuleFromText(&self->shaderModuleScreenVS, self->device, "src/renderer/vk/shaders/voxel.vert");
-  createShaderModuleFromText(&self->shaderModuleScreenFS, self->device, "src/renderer/vk/shaders/voxel.frag");
-  LOG_DEBUG("Created shader modules");
+static void vk_createTextures(RendererVK* self) {
+  self->textureSkybox = texture_createNamed(self->core, "Skybox");
+  textureCubemap_loadFromFile(&self->textureSkybox, "res/tex/cubemaps/Cubemap_Sky_01-512x512.png");
+
+  self->fontMinecraft = font_create("res/fonts/Minecraft.otf", 22, 0);
+  self->textureAtlasMinecraft = texture_createNamed(self->core, "Minecraft atlas");
+
+  TextureDescriptor atlasDesc = {
+    .tex = &self->textureAtlasMinecraft,
+    .imgType = VK_IMAGE_TYPE_2D,
+    .format = VK_FORMAT_R8_UNORM,
+    .aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
+    .imgExtent = {
+      .width  = self->fontMinecraft.atlasSize,
+      .height = self->fontMinecraft.atlasSize,
+      .depth  = 1
+    },
+    .pixels = self->fontMinecraft.atlasBuf,
+  };
+
+  core_createTextureFromData(self->core, &atlasDesc);
 }
 
 static void vk_createDescriptorPool(RendererVK* self) {
@@ -53,12 +72,10 @@ static void vk_createDescriptorPool(RendererVK* self) {
   LOG_DEBUG("Created descriptor pool");
 }
 
-static void vk_createPipeline(RendererVK* self) {
+static void vk_createPipelines(RendererVK* self) {
   PipelineDescriptor pipelineDesc = {
     .core = self->core,
     .descPool = self->descriptorPool,
-    .vs = self->shaderModuleScreenVS,
-    .fs = self->shaderModuleScreenFS,
     .windowExtent = utilsVk_GetWindowExtent(self->base.window),
     .colorFormat = self->core->swapchainSurfaceFormat.format,
   };
@@ -69,6 +86,23 @@ static void vk_createPipeline(RendererVK* self) {
 
 static void vk_createUniformBuffers(RendererVK* self) {
   self->uniformBuffers = core_createUniformBufferPerImage(self->core, sizeof(PipelineScreenUniformData));
+}
+
+static void vk_createTextVerticesBuffers(RendererVK* self) {
+  const PhysicalDevice* physDevice = physicalDevices_selected(&self->core->physDevices);
+  VkBufferUsageFlags usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+  VkMemoryPropertyFlags props = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+  VkDeviceSize size = 256 * 6 * sizeof(VertexPT);
+
+  for (u32 i = 0; i < self->numImages; i++)
+    self->textVerticesBuffers[i] = bufferAndMemory_create(
+      self->device,
+      &physDevice->memProps,
+      size,
+      usage,
+      props
+    );
+
 }
 
 static void vk_allocateCommandBuffers(RendererVK* self) {
@@ -181,10 +215,10 @@ static void vk_destroyDescriptorPool(RendererVK* self) {
   LOG_DEBUG("Destroyed descriptor pool");
 }
 
-static void vk_destroyShaders(RendererVK* self) {
-  vkDestroyShaderModule(self->device, self->shaderModuleScreenVS, NULL);
-  vkDestroyShaderModule(self->device, self->shaderModuleScreenFS, NULL);
-  LOG_DEBUG("Destroyed shaders");
+static void vk_destroyTextures(RendererVK* self) {
+  texture_destroy(&self->textureSkybox);
+  texture_destroy(&self->textureAtlasMinecraft);
+  font_delete(&self->fontMinecraft);
 }
 
 static void RendererVK_Init(RendererBase* renderer) {
@@ -194,11 +228,13 @@ static void RendererVK_Init(RendererBase* renderer) {
   self->device = self->core->device;
   self->queue = self->core->queue;
   self->numImages = self->core->numSwapchainImages;
+  self->textVerticesBuffers = malloc(self->numImages * sizeof(self->textVerticesBuffers[0]));
 
-  vk_createShaders(self);
+  vk_createTextures(self);
   vk_createDescriptorPool(self);
-  vk_createPipeline(self);
+  vk_createPipelines(self);
   vk_createUniformBuffers(self);
+  vk_createTextVerticesBuffers(self);
 
   vk_allocateCommandBuffers(self);
 
@@ -232,7 +268,13 @@ static void RendererVK_CreateGrid(RendererBase* renderer, int dimSize) {
   };
 
   for (u32 i = 0; i < self->numImages; i++)
-    self->stagingGridBuffers[i] =  bufferAndMemory_create(self->device, &physDevice->memProps, stagingSize, stagingUsage, stagingProperties);
+    self->stagingGridBuffers[i] = bufferAndMemory_create(
+      self->device,
+      &physDevice->memProps,
+      stagingSize,
+      stagingUsage,
+      stagingProperties
+    );
 
   TextureDescriptor gridDesc = {
     .tex = &self->textureGrid,
@@ -256,10 +298,6 @@ static void RendererVK_CreateGrid(RendererBase* renderer, int dimSize) {
   baseImage_transitionToNewLayout(&self->textureGrid.baseImage, self->core->copyCmdBuf, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
   wrappersVk_endCommandBufferErrMsg(self->core->copyCmdBuf, "Failed to transition grid image layout");
   core_submitCopyCommand(self->core);
-
-  // This probably should be done somewhere else
-  self->textureSkybox = texture_createNamed(self->core, "Skybox");
-  textureCubemap_loadFromFile(&self->textureSkybox, "res/tex/cubemaps/Cubemap_Sky_01-512x512.png");
 
   pipelineScreen_updateDescriptorSets(&self->pipelineScreen, self->uniformBuffers, &self->textureGrid, &self->textureSkybox);
   vk_recordScreenCommandBuffers(self);
@@ -317,21 +355,20 @@ static void RendererVK_Destroy(RendererBase* renderer) {
   LOG_DEBUG("---------------------------------------- Destroying Vulkan renderer ----------------------------------------");
   RendererVK* self = (RendererVK*)renderer;
 
-  texture_destroy(&self->textureSkybox);
-
   for (u32 i = 0; i < self->numImages; i++)
     bufferAndMemory_destroy(&self->stagingGridBuffers[i], self->device);
 
   vk_freeCommandBuffers(self);
 
+  vk_destroyTextures(self);
   vk_destroyUniformBuffers(self);
   vk_destroyPipeline(self);
   vk_destroyDescriptorPool(self);
-  vk_destroyShaders(self);
 
   core_destroy(self->core);
   free(self->core);
   free(self->stagingGridBuffers);
+  free(self->textVerticesBuffers);
 
   LOG_DEBUG("Destroyed Vulkan renderer");
 }

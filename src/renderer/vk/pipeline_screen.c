@@ -1,6 +1,7 @@
 #include "pipeline_screen.h"
 
 #include "core/core.h"
+#include "shader.h"
 #include "renderer/vk/utils_vk.h"
 
 enum BindingSet0 {
@@ -74,13 +75,13 @@ static void PipelineScreen_createPipeline(PipelineScreen* self, const PipelineDe
     (VkPipelineShaderStageCreateInfo){
       .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
       .stage = VK_SHADER_STAGE_VERTEX_BIT,
-      .module = desc->vs,
+      .module = self->vs,
       .pName = "main",
     },
     (VkPipelineShaderStageCreateInfo){
       .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
       .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-      .module = desc->fs,
+      .module = self->fs,
       .pName = "main",
     },
   };
@@ -281,6 +282,8 @@ PipelineScreen pipelineScreen_create(const PipelineDescriptor* desc) {
   self.device = desc->core->device;
   self.descPool = desc->descPool;
   self.descSetsUBO = malloc(self.numImages * sizeof(self.descSetsUBO[0]));
+  createShaderModuleFromText(&self.vs, desc->core->device, "src/renderer/vk/shaders/voxel.vert");
+  createShaderModuleFromText(&self.fs, desc->core->device, "src/renderer/vk/shaders/voxel.frag");
 
   PipelineScreen_createDescriptorSetLayouts(&self, desc->core);
   PipelineScreen_allocateDescriptorSets(&self, self.descSetsUBO, self.numImages, 0);
@@ -309,8 +312,12 @@ void pipelineScreen_updateDescriptorSets(
 void pipelineScreen_destroy(PipelineScreen* self) {
   for (u32 i = 0; i < 2; i++)
     vkDestroyDescriptorSetLayout(self->device, self->descSetLayouts[i], NULL);
+
   vkDestroyPipelineLayout(self->device, self->pipelineLayout, NULL);
   vkDestroyPipeline(self->device, self->pipeline, NULL);
+  vkDestroyShaderModule(self->device, self->vs, NULL);
+  vkDestroyShaderModule(self->device, self->fs, NULL);
+
   free(self->descSetsUBO);
   LOG_DEBUG_VERBOSE("Destroyed pipeline");
 }
