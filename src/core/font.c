@@ -3,7 +3,9 @@
 #include "cglm/types-struct.h"
 
 Font font_create(const char* fontPath, u32 height, u32 width) {
-  Font font = {0};
+  Font font = {
+    .atlasSize = 512
+  };
 
   if (FT_Init_FreeType(&font.ft))
     LOG_ERROR("Could not initialize FreeType Library");
@@ -18,15 +20,9 @@ Font font_create(const char* fontPath, u32 height, u32 width) {
 }
 
 void font_load(Font* self) {
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  float atlasSizeInv = 1.f / (float)self->atlasSize;
+  self->atlasBuf = malloc(self->atlasSize * self->atlasSize * sizeof(u8));
 
-  TextureDescriptor texDesc = texture2D_defaultDesc;
-  texDesc.internalFormat = GL_R8;
-
-  u32 atlasSize = 512;
-  float atlasSizeInv = 1.f / (float)atlasSize;
-
-  self->atlas = texture2D_createEmpty(&texDesc, atlasSize, atlasSize);
   int atlasX = 0;
   int atlasY = 0;
   u32 maxRowHeight = 0;
@@ -42,14 +38,17 @@ void font_load(Font* self) {
     FT_Bitmap bmp = self->face->glyph->bitmap;
     FontGlyph glyph = {0};
 
-    if (atlasX + bmp.width >= atlasSize) {
+    if (atlasX + bmp.width >= self->atlasSize) {
       atlasX = 0;
       atlasY += maxRowHeight + 1;
       maxRowHeight = 0;
     }
 
-    if (bmp.width > 0 && bmp.rows > 0)
-      glTextureSubImage2D(self->atlas, 0, atlasX, atlasY, bmp.width, bmp.rows, GL_RED, GL_UNSIGNED_BYTE, bmp.buffer);
+    for (u32 y = 0; y < bmp.rows; y++) {
+      u8* src = bmp.buffer + y * abs(bmp.pitch);
+      u8* dst = self->atlasBuf + atlasX + (atlasY + y) * self->atlasSize;
+      memcpy(dst, src, bmp.width);
+    }
 
     glyph.uv0.x = (float)atlasX * atlasSizeInv;
     glyph.uv0.y = (float)atlasY * atlasSizeInv;
@@ -68,8 +67,6 @@ void font_load(Font* self) {
     if (bmp.rows > maxRowHeight)
       maxRowHeight = bmp.rows;
   }
-
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 }
 
 void font_delete(Font* self) {
@@ -77,7 +74,7 @@ void font_delete(Font* self) {
 
   FT_Done_Face(self->face);
   FT_Done_FreeType(self->ft);
-  texture2D_delete(&self->atlas);
+  free(self->atlasBuf);
   LOG_DEBUGf("Cleaned font objects for [%p]", self);
 }
 

@@ -1,17 +1,18 @@
 #include "mesh.h"
 
 #include "../buffer.h"
-#include "vertex.h"
 
 static void linkAttributes(GLuint vao, const MeshData* data, size_t elementSize, GLuint locationBegin, GLuint binding) {
   size_t offset = 0;
 
-  // NOTE: Expecting float type
   for (size_t i = 0; i < data->layout.count; i++) {
     VertexAttribute attr = data->layout.attribs[i];
     GLuint attribIdx = locationBegin + i;
+
+    assert(attr.type == VertexAttributeType_Float);
+
     glEnableVertexArrayAttrib(vao, attribIdx);
-    glVertexArrayAttribFormat(vao, attribIdx, attr.size, attr.type, GL_FALSE, offset);
+    glVertexArrayAttribFormat(vao, attribIdx, attr.size, GL_FLOAT, GL_FALSE, offset);
     glVertexArrayAttribBinding(vao, attribIdx, binding);
     offset += attr.size * elementSize;
   }

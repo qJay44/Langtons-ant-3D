@@ -8,7 +8,7 @@
 #include "core/window.h"
 #include "glad/gl.h"
 #include "renderer/gl/texture/texture3D.h"
-#include "text/text.h"
+#include "text.h"
 #include "core/camera.h"
 #include "core/light.h"
 #include "sim/ant.h"
@@ -17,6 +17,7 @@
 
 typedef struct {
   Font font;
+  Texture2D texAtlasMinecraft;
   Text textFps;
   Text textSteps;
   Text textInstances;
@@ -34,6 +35,27 @@ typedef struct {
   TextureCubemap textureSkybox;
   GUI gui;
 } RendererVK;
+
+static void createGui(GUI* gui) {
+  gui->font = font_create("res/fonts/Minecraft.otf", 22, 0);
+
+  TextureDescriptor atlasDesc = texture2D_defaultDesc;
+  atlasDesc.internalFormat = GL_R8;
+  atlasDesc.format = GL_RED;
+
+  image2D atlasImg = {
+    .width = gui->font.atlasSize,
+    .height = gui->font.atlasSize,
+    .pixels = gui->font.atlasBuf,
+  };
+
+  gui->texAtlasMinecraft = texture2D_createFromMemory(&atlasDesc, &atlasImg);
+  gui->textFps           = text_create(&gui->font, gui->texAtlasMinecraft, "60");
+  gui->textSteps         = text_create(&gui->font, gui->texAtlasMinecraft, "0");
+  gui->textInstances     = text_create(&gui->font, gui->texAtlasMinecraft, "0");
+  gui->textStepsPerFrame = text_create(&gui->font, gui->texAtlasMinecraft, "0");
+  gui->textStates        = text_create(&gui->font, gui->texAtlasMinecraft, "0");
+}
 
 static void deleteGui(GUI* gui) {
   font_delete(&gui->font);
@@ -60,13 +82,7 @@ static void RendererGL_Init(RendererBase* renderer) {
   skyboxDesc.internalFormat = GL_SRGB8;
   self->textureSkybox = textureCubemap_createFromImagep(&skyboxDesc, "res/tex/cubemaps/Cubemap_Sky_01-512x512.png");
 
-  self->gui.font = font_create("res/fonts/Minecraft.otf", 22, 0);
-  self->gui.textFps           = text_create(&self->gui.font, "60");
-  self->gui.textSteps         = text_create(&self->gui.font, "0");
-  self->gui.textInstances     = text_create(&self->gui.font, "0");
-  self->gui.textStepsPerFrame = text_create(&self->gui.font, "0");
-  self->gui.textStates        = text_create(&self->gui.font, "0");
-
+  createGui(&self->gui);
   self->gui.textFps.pos = glms_vec2_mul(winSize, (vec2s){{0.975f, 0.97f}});
   self->gui.textSteps.pos = glms_vec2_mul(winSize, (vec2s){{0.005f, 0.97f}});
 

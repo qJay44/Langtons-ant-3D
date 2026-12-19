@@ -1,12 +1,13 @@
 #include "text.h"
 
-#include "../mesh/vertex.h"
+#include "core/vertex.h"
 #include "cglm/struct/affine.h"
 #include "cglm/struct/vec2.h"
 
-Text text_create(const Font* font, const char* text) {
+Text text_create(const Font* font, Texture2D atlasTexture, const char* text) {
   Text self = {0};
   self.font = font;
+  self.texAtlas = atlasTexture;
   self.color = glms_vec3_one();
 
   MeshData meshData = {0};
@@ -101,7 +102,7 @@ void text_draw(Text* self, Shader* shader) {
   shader_setUniformMat4f(shader, "u_model", model.raw);
   shader_setUniform3f(shader, "u_color", self->color.raw);
   shader_setUniform3f(shader, "u_colorOutline", self->colorOutline.raw);
-  glBindTextureUnit(0, self->font->atlas);
+  glBindTextureUnit(0, self->texAtlas);
 
   meshArrays_draw(&self->mesh, shader);
 }

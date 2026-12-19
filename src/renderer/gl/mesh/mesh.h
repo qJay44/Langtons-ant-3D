@@ -4,7 +4,7 @@
 #include "../vao.h"
 #include "../buffer.h"
 #include "../shader.h"
-#include "vertex.h"
+#include "core/vertex.h"
 
 typedef struct {
   size_t count;

@@ -1,14 +1,13 @@
 #ifndef VERTEX_H
 #define VERTEX_H
 
-// TODO: Maybe move to Core
-
-#include "glad/gl.h"
-#include "cglm/types-struct.h"
+typedef enum VertexAttributeType {
+  VertexAttributeType_Float,
+} VertexAttributeType;
 
 typedef struct {
-  GLuint size;
-  GLenum type;
+  u32 size;
+  VertexAttributeType type;
 } VertexAttribute;
 
 typedef struct {
@@ -25,8 +24,8 @@ typedef struct {
 } VertexPT;
 
 static const VertexAttribute PT_ATTRIBS[] = {
-  {3, GL_FLOAT},
-  {2, GL_FLOAT},
+  {3, VertexAttributeType_Float},
+  {2, VertexAttributeType_Float},
 };
 
 static const VertexLayout PT_LAYOUT = {PT_ATTRIBS, 2, sizeof(VertexPT)};
@@ -39,8 +38,8 @@ typedef struct {
 } VertexPN;
 
 static const VertexAttribute PN_ATTRIBS[] = {
-  {3, GL_FLOAT},
-  {3, GL_FLOAT},
+  {3, VertexAttributeType_Float},
+  {3, VertexAttributeType_Float},
 };
 
 static const VertexLayout PN_LAYOUT = {PN_ATTRIBS, 2, sizeof(VertexPN)};
@@ -54,9 +53,9 @@ typedef struct {
 } VertexPTN;
 
 static const VertexAttribute PTN_ATTRIBS[] = {
-  {3, GL_FLOAT},
-  {2, GL_FLOAT},
-  {3, GL_FLOAT},
+  {3, VertexAttributeType_Float},
+  {2, VertexAttributeType_Float},
+  {3, VertexAttributeType_Float},
 };
 
 static const VertexLayout PTN_LAYOUT = {PTN_ATTRIBS, 3, sizeof(VertexPTN)};

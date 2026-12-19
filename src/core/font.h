@@ -5,7 +5,6 @@
 #include FT_FREETYPE_H
 
 #include "cglm/types-struct.h"
-#include "../texture/texture2D.h"
 
 typedef struct {
   vec2s uv0, uv1;
@@ -18,7 +17,8 @@ typedef struct {
   FT_Library ft;
   FT_Face face;
   FontGlyph glyphs[128];
-  Texture2D atlas;
+  u8* atlasBuf;
+  u32 atlasSize;
 } Font;
 
 Font font_create(const char* fontPath, u32 height, u32 width);
