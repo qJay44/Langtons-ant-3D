@@ -17,6 +17,7 @@ typedef struct {
   Light light;
 
   bool enabledShadows;
+  bool resetGrid;
 } App;
 
 App* appCreate(int width, int height, RendererBackend rendererBackend);

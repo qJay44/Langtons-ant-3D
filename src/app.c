@@ -98,9 +98,7 @@ void appWindowKeyCallback(App* self, int key, int scancode, int action, int mods
     case GLFW_KEY_R:
       if (action == GLFW_PRESS) {
         antRandomizeRules(&self->ant, &self->grid);
-        assert(self->grid.dimSize);
-        int max = self->grid.dimSize - 1;
-        AppPushGridUpdateRange(self, (AntRange){{{0, 0, 0}}, {{max, max, max}}});
+        self->resetGrid = true;
       }
       break;
     case GLFW_KEY_F:
@@ -145,8 +143,15 @@ void appRender(App* self) {
     frameData.dt = dt;
     frameData.enabledShadows = self->enabledShadows;
 
-    AntRange gridUpdateRange = antUpdate(&self->ant, &self->grid);
-    AppPushGridUpdateRange(self, gridUpdateRange);
+    if (self->resetGrid) {
+      self->resetGrid = false;
+      assert(self->grid.dimSize);
+      int max = self->grid.dimSize - 1;
+      AppPushGridUpdateRange(self, (AntRange){{{0, 0, 0}}, {{max, max, max}}});
+    } else {
+      AntRange gridUpdateRange = antUpdate(&self->ant, &self->grid);
+      AppPushGridUpdateRange(self, gridUpdateRange);
+    }
 
     rendererBeginFrame(self->renderer, &frameData);
     rendererEndFrame(self->renderer);

@@ -37,7 +37,9 @@ typedef struct Core {
 } Core;
 
 Core* core_create(const char* appName, GLFWwindow* window);
+VkCommandBuffer* core_allocateCommandBuffersNamed(Core* self, u32 count, const char* name);
 VkCommandBuffer* core_allocateCommandBuffers(Core* self, u32 count);
+VkCommandBuffer core_allocateCommandBufferNamed(Core* self, const char* name);
 VkCommandBuffer core_allocateCommandBuffer(Core* self);
 void core_freeCommandBuffers(Core* self, VkCommandBuffer* cmdBufs, u32 count);
 void core_freeCommandBuffer(Core* self, VkCommandBuffer cmdBuf);

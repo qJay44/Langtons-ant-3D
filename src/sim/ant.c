@@ -53,7 +53,8 @@ static void antTurn(Ant* self, AntTurn turn) {
 }
 
 AntRange antUpdate(Ant* self, Grid* grid) {
-  ivec3s minCoord = {{grid->dimSize, grid->dimSize, grid->dimSize}};
+  assert(grid->dimSize);
+  ivec3s minCoord = ivec3s_fromzu(grid->dimSize - 1);
   ivec3s maxCoord = {0};
 
   for (size_t i = 0; i < self->stepsPerFrame; i++) {
@@ -81,12 +82,12 @@ void antRandomizeRules(Ant* self, Grid* grid) {
 
   self->activeStates = rand() % ANT_MAX_STATES + 1;
   for (u8 i = 0; i < self->activeStates; i++)
-    self->rules[i] = (AntTurn)(rand() % 4);
+    self->rules[i] = (AntTurn)(rand() & 3);
 
   ivec3s pos = {0};
-  pos.x = grid->dimSize / 2;
-  pos.y = grid->dimSize / 2;
-  pos.z = grid->dimSize / 2;
+  pos.x = grid->dimSize >> 1;
+  pos.y = grid->dimSize >> 1;
+  pos.z = grid->dimSize >> 1;
 
   self->pos = pos;
   self->dir = initDir;

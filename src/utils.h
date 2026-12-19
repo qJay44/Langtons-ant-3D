@@ -75,7 +75,7 @@
     _LOG_PRINT(_LOG_CLR_LIGHT_MAGENTA, tag, msg)     \
     _LOG_PRINT(_LOG_CLR_LIGHT_CYAN,    tag, msg)     \
     _LOG_PRINT(_LOG_CLR_WHITE,         tag, msg)     \
-  } while (0);
+  } while (0)
 
 #define LOG_INFO(msg) _LOG_PRINT(_LOG_CLR_WHITE, "INFO", msg)
 #define LOG_INFOf(fmt, ...) _LOG_PRINTf(_LOG_CLR_WHITE, "INFO", fmt, __VA_ARGS__)

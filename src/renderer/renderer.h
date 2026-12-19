@@ -25,7 +25,7 @@ typedef struct FrameData {
 typedef struct RendererVTable {
   void (*init)(RendererBase* renderer);
   void (*createGrid)(RendererBase* renderer, int dimSize);
-  void (*updateGrid)(RendererBase* renderer, ivec3s min, ivec3s max, const void* gridBuffer);
+  void (*updateGrid)(RendererBase* renderer, ivec3s min, ivec3s max, const void* gridBuffer); // TODO: change to u8
   void (*deleteGrid)(RendererBase* renderer);
   void (*beginFrame)(RendererBase* renderer, const FrameData* frameData);
   void (*endFrame)(RendererBase* renderer);

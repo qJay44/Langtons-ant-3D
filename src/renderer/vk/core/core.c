@@ -732,7 +732,7 @@ Core* core_create(const char *appName, GLFWwindow *window) {
   return self;
 }
 
-VkCommandBuffer* core_allocateCommandBuffers(Core* self, u32 count) {
+VkCommandBuffer* core_allocateCommandBuffersNamed(Core* self, u32 count, const char* name) {
   VkCommandBuffer* cmdBufs = malloc(count * sizeof(VkCommandBuffer));
   assert(cmdBufs);
 
@@ -745,12 +745,20 @@ VkCommandBuffer* core_allocateCommandBuffers(Core* self, u32 count) {
 
   VkResult res = vkAllocateCommandBuffers(self->device, &cmdBufAllocInfo, cmdBufs);
   CHECK_VK_RESULT(res, "vkCreateImageView");
+
+  for (u32 i = 0; i < count; i++)
+    CORE_SET_OBJECT_NAME_FMT(self, VK_OBJECT_TYPE_COMMAND_BUFFER, cmdBufs[i], "%s: %u",  name, i);
+
   LOG_DEBUGf("Command buffers allocated: [%u]", count);
 
   return cmdBufs;
 }
 
-VkCommandBuffer core_allocateCommandBuffer(Core* self) {
+VkCommandBuffer* core_allocateCommandBuffers(Core* self, u32 count) {
+  return core_allocateCommandBuffersNamed(self, count, "");
+}
+
+VkCommandBuffer core_allocateCommandBufferNamed(Core* self, const char* name) {
   VkCommandBuffer cmdBuf;
 
   VkCommandBufferAllocateInfo cmdBufAllocInfo = {
@@ -762,9 +770,16 @@ VkCommandBuffer core_allocateCommandBuffer(Core* self) {
 
   VkResult res = vkAllocateCommandBuffers(self->device, &cmdBufAllocInfo, &cmdBuf);
   CHECK_VK_RESULT(res, "vkCreateImageView");
-  LOG_DEBUG("Allocated single command buffer");
+
+  CORE_SET_OBJECT_NAME_FMT(self, VK_OBJECT_TYPE_COMMAND_BUFFER, cmdBuf, "%s: (single)",  name);
+
+  LOG_DEBUG("Allocated a single command buffer");
 
   return cmdBuf;
+}
+
+VkCommandBuffer core_allocateCommandBuffer(Core* self) {
+  return core_allocateCommandBufferNamed(self, "");
 }
 
 void core_freeCommandBuffers(Core* self, VkCommandBuffer* cmdBufs, u32 count) {

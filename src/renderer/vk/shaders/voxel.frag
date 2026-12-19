@@ -281,8 +281,6 @@ void main() {
     maxRaySteps >>= 1; // Less quality for reflections
   }
 
-  finalColor = pow(finalColor, vec3(1.f / 2.2f));
-
   FragColor = vec4(finalColor, 1.f);
 }
 

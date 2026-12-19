@@ -8,6 +8,12 @@
 #include "renderer/vk/utils_vk.h"
 #include "renderer/vk/wrappers_vk.h"
 
+typedef struct UpdateInfo {
+  const void* dataStart;
+  size_t dataSize;
+  VkBufferImageCopy region;
+} UpdateInfo;
+
 typedef struct RendererVK {
   RendererBase base;
   u32 gridDimSize;
@@ -20,10 +26,14 @@ typedef struct RendererVK {
   VkShaderModule shaderModuleScreenFS;
   VkDescriptorPool descriptorPool;
   PipelineScreen pipelineScreen;
-  VkCommandBuffer* cmdBufsScreen;
   BufferAndMemory* uniformBuffers;
   Texture textureGrid;
   Texture textureSkybox;
+  UpdateInfo pendingUpdateInfo;
+  BufferAndMemory* stagingGridBuffers;
+  VkCommandBuffer* cmdBufsScreen;
+  VkCommandBuffer* cmdBufsGrid;
+  VkCommandBuffer submitList[2];
 } RendererVK;
 
 static void vk_createShaders(RendererVK* self) {
@@ -62,7 +72,8 @@ static void vk_createUniformBuffers(RendererVK* self) {
 }
 
 static void vk_allocateCommandBuffers(RendererVK* self) {
-  self->cmdBufsScreen = core_allocateCommandBuffers(self->core, self->numImages);
+  self->cmdBufsScreen = core_allocateCommandBuffersNamed(self->core, self->numImages, "Screen");
+  self->cmdBufsGrid   = core_allocateCommandBuffersNamed(self->core, self->numImages, "Grid");
 }
 
 static void vk_beginRendering(
@@ -91,6 +102,28 @@ static void vk_endRendering(RendererVK* self, VkCommandBuffer cmdBuf) {
   core_endDynamicRendering(self->core, cmdBuf);
 }
 
+static void vk_recordGridCommandBuffer(RendererVK* self, u32 imageIndex) {
+  VkCommandBuffer cmdBuf = self->cmdBufsGrid[imageIndex];
+  wrappersVk_beginCommandBuffer(cmdBuf, VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT);
+
+  baseImage_transitionToNewLayout(&self->textureGrid.baseImage,
+    cmdBuf,
+    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+
+  vkCmdCopyBufferToImage(cmdBuf,
+    self->stagingGridBuffers[imageIndex].buffer,
+    self->textureGrid.baseImage.image,
+    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+    1,
+    &self->pendingUpdateInfo.region);
+
+  baseImage_transitionToNewLayout(&self->textureGrid.baseImage,
+    cmdBuf,
+    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+  wrappersVk_endCommandBufferErrMsg(cmdBuf, "Failed to record grid command buffer");
+}
+
 static void vk_recordScreenCommandBuffers(RendererVK* self) {
   for (u32 i = 0; i < self->numImages; i++) {
     VkCommandBuffer cmdBuf = self->cmdBufsScreen[i];
@@ -109,7 +142,7 @@ static void vk_recordScreenCommandBuffers(RendererVK* self) {
       cmdBuf,
       VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 
-    wrappersVk_endCommandBufferErrMsg(cmdBuf, "Failed to record command buffer");
+    wrappersVk_endCommandBufferErrMsg(cmdBuf, "Failed to record screen command buffer");
   }
 }
 
@@ -128,6 +161,7 @@ static void vk_updateUniformBuffers(RendererVK* self, const FrameData* frameData
 
 static void vk_freeCommandBuffers(RendererVK* self) {
   core_freeCommandBuffers(self->core, self->cmdBufsScreen, self->numImages);
+  core_freeCommandBuffers(self->core, self->cmdBufsGrid, self->numImages);
 }
 
 static void vk_destroyUniformBuffers(RendererVK* self) {
@@ -168,14 +202,37 @@ static void RendererVK_Init(RendererBase* renderer) {
 
   vk_allocateCommandBuffers(self);
 
-  LOG_DEBUG("Initialized Vulkan renderer")
+  LOG_DEBUG("Initialized Vulkan renderer");
 }
 
 static void RendererVK_CreateGrid(RendererBase* renderer, int dimSize) {
   RendererVK* self = (RendererVK*)renderer;
-  self->gridDimSize = dimSize;
 
+  const PhysicalDevice* physDevice = physicalDevices_selected(&self->core->physDevices);
+  VkBufferUsageFlags stagingUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+  VkMemoryPropertyFlags stagingProperties = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+  VkDeviceSize stagingSize = dimSize * dimSize * dimSize * sizeof(u8);
+
+  self->gridDimSize = dimSize;
   self->textureGrid = texture_createNamed(self->core, "Grid");
+  self->stagingGridBuffers = malloc(self->numImages * sizeof(self->stagingGridBuffers[0]));
+  self->pendingUpdateInfo.region = (VkBufferImageCopy){
+    .bufferOffset = 0,
+    .bufferRowLength = dimSize,
+    .bufferImageHeight = dimSize,
+    .imageSubresource = {
+      .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+      .mipLevel = 0,
+      .baseArrayLayer = 0,
+      .layerCount = 1,
+    },
+    // Update the fields below inisde the grid update function
+    .imageOffset = {},
+    .imageExtent = {},
+  };
+
+  for (u32 i = 0; i < self->numImages; i++)
+    self->stagingGridBuffers[i] =  bufferAndMemory_create(self->device, &physDevice->memProps, stagingSize, stagingUsage, stagingProperties);
 
   TextureDescriptor gridDesc = {
     .tex = &self->textureGrid,
@@ -207,10 +264,24 @@ static void RendererVK_CreateGrid(RendererBase* renderer, int dimSize) {
   pipelineScreen_updateDescriptorSets(&self->pipelineScreen, self->uniformBuffers, &self->textureGrid, &self->textureSkybox);
   vk_recordScreenCommandBuffers(self);
 
-  LOG_DEBUG("Created grid")
+  LOG_DEBUG("Created grid");
 }
 
 static void RendererVK_UpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max, const void* gridBuffer) {
+  RendererVK* self = (RendererVK*)renderer;
+  u32 startIdx = min.x + (min.y + min.z * self->gridDimSize) * self->gridDimSize;
+  u32 endIdx   = max.x + (max.y + max.z * self->gridDimSize) * self->gridDimSize;
+  const u8* dataStart = ((u8*)gridBuffer) + startIdx;
+  size_t dataUpdateSize = (endIdx - startIdx + 1) * sizeof(u8);
+
+  self->pendingUpdateInfo.dataStart = dataStart;
+  self->pendingUpdateInfo.dataSize = dataUpdateSize;
+  self->pendingUpdateInfo.region.imageOffset = (VkOffset3D){min.x, min.y, min.z};
+  self->pendingUpdateInfo.region.imageExtent = (VkExtent3D){
+    .width  = max.x - min.x + 1,
+    .height = max.y - min.y + 1,
+    .depth  = max.z - min.z + 1,
+  };
 }
 
 static void RendererVK_DeleteGrid(RendererBase* renderer) {
@@ -218,16 +289,23 @@ static void RendererVK_DeleteGrid(RendererBase* renderer) {
 
   vkDeviceWaitIdle(self->device);
   texture_destroy(&self->textureGrid);
-  LOG_DEBUG("Deleted grid")
+  LOG_DEBUG("Deleted grid");
 }
 
 static void RendererVK_BeginFrame(RendererBase* renderer, const FrameData* frameData) {
   RendererVK* self = (RendererVK*)renderer;
 
   u32 imageIndex = queue_acquireNextImage(&self->queue);
-  vk_updateUniformBuffers(self, frameData, imageIndex);
 
-  queue_submitAsync(&self->queue, &self->cmdBufsScreen[imageIndex], 1, imageIndex);
+  bufferAndMemory_update(&self->stagingGridBuffers[imageIndex], self->device, self->pendingUpdateInfo.dataStart, self->pendingUpdateInfo.dataSize);
+
+  vk_updateUniformBuffers(self, frameData, imageIndex);
+  vk_recordGridCommandBuffer(self, imageIndex); // Need to record everytime since region changes every frame
+
+  self->submitList[0] = self->cmdBufsGrid[imageIndex];
+  self->submitList[1] = self->cmdBufsScreen[imageIndex];
+
+  queue_submitAsync(&self->queue, self->submitList, 2, imageIndex);
   queue_present(&self->queue, imageIndex);
 }
 
@@ -241,6 +319,9 @@ static void RendererVK_Destroy(RendererBase* renderer) {
 
   texture_destroy(&self->textureSkybox);
 
+  for (u32 i = 0; i < self->numImages; i++)
+    bufferAndMemory_destroy(&self->stagingGridBuffers[i], self->device);
+
   vk_freeCommandBuffers(self);
 
   vk_destroyUniformBuffers(self);
@@ -250,8 +331,9 @@ static void RendererVK_Destroy(RendererBase* renderer) {
 
   core_destroy(self->core);
   free(self->core);
+  free(self->stagingGridBuffers);
 
-  LOG_DEBUG("Destroyed Vulkan renderer")
+  LOG_DEBUG("Destroyed Vulkan renderer");
 }
 
 static const RendererVTable VTABLE_VK = {
