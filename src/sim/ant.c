@@ -54,7 +54,7 @@ static void antTurn(Ant* self, AntTurn turn) {
 
 AntRange antUpdate(Ant* self, Grid* grid) {
   assert(grid->dimSize);
-  ivec3s minCoord = ivec3s_fromzu(grid->dimSize - 1);
+  ivec3s minCoord = ivec3s_from_zu(grid->dimSize - 1);
   ivec3s maxCoord = {0};
 
   for (size_t i = 0; i < self->stepsPerFrame; i++) {

@@ -1,23 +1,24 @@
-#include "text.h"
+#include "text_stream.h"
 
-#include "cglm/struct/vec2.h"
 #include "cglm/struct/vec3.h"
-#include "core/vertex.h"
 
-Text text_create(const Font* font, const char* text) {
-  Text self = {0};
-  self.font = font;
-  self.color = glms_vec3_one();
-
-  text_setText(&self, text);
+TextStream textStream_create(const Font* font) {
+  TextStream self = {
+    .font = font,
+    .color = glms_vec3_one(),
+  };
 
   return self;
 }
 
-void text_setText(Text* self, const char* text) {
+void textStream_newFrame(TextStream* self) {
+  self->activeVertices = 0;
+}
+
+void textStream_addText(TextStream* self, vec2s pos, const char* text) {
   const size_t textLen = strlen(text);
   if (textLen > TEXT_MAX_LENGTH)
-    LOG_ERRORf("Text length [%zu] exceeds limit [%u]", textLen, TEXT_MAX_LENGTH);
+    LOG_ERRORf("TextStream length [%zu] exceeds limit [%u]", textLen, TEXT_MAX_LENGTH);
 
   float cursorX = 0.f;
   u32 activeVertices = 0;
@@ -27,10 +28,11 @@ void text_setText(Text* self, const char* text) {
       break;
 
     FontGlyph g = self->font->glyphs[(int)text[i]];
-    size_t triIdx = i * 6;
+    size_t triIdx = self->activeVertices + i * 6;
+    assert(triIdx < TEXT_MAX_VERTICES);
 
-    float x = self->pos.x + cursorX + g.bearingX;
-    float y = self->pos.y + -(float)g.height + g.bearingY;
+    float x = pos.x + cursorX + g.bearingX;
+    float y = pos.y + -(float)g.height + g.bearingY;
     float w = g.width;
     float h = g.height;
 
@@ -48,10 +50,10 @@ void text_setText(Text* self, const char* text) {
   }
 
   self->rectSize.x = cursorX;
-  self->activeVertices = activeVertices;
+  self->activeVertices += activeVertices;
 }
 
-void text_setTextFmt(Text* self, const char* format, ...) {
+void textStream_addTextFmt(TextStream* self, vec2s pos, const char* format, ...) {
   char buf[TEXT_MAX_LENGTH + 1];
 
   va_list args;
@@ -65,21 +67,8 @@ void text_setTextFmt(Text* self, const char* format, ...) {
     LOG_ERROR("Error formatting string");
 
   if ((size_t)result >= sizeof(buf))
-    LOG_WARNINGf("Text is truncated (required [%d] bytes out of [%d])", result, TEXT_MAX_LENGTH);
+    LOG_WARNINGf("TextStream is truncated (required [%d] bytes out of [%d])", result, TEXT_MAX_LENGTH);
 
-  text_setText(self, buf);
-}
-
-void text_setTexti(Text* self, int num) {
-  text_setTextFmt(self, "%d", num);
-}
-
-void text_setPosUnderOther(Text* self, const Text* other, vec2s offset) {
-  vec2s nextPos = {0};
-  nextPos.x = other->pos.x;
-  nextPos.y = other->pos.y - other->rectSize.y;
-  nextPos = glms_vec2_add(nextPos, offset);
-
-  self->pos = nextPos;
+  textStream_addText(self, pos, buf);
 }
 

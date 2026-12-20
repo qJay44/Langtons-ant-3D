@@ -64,7 +64,7 @@ App* appCreate(int width, int height, RendererBackend rendererBackend) {
   self->ant.stepsPerFrame = 1;
 
   self->camera = cameraCreateDefault();
-  self->camera.position = vec3s_fromf(self->grid.dimSize * 0.5f + 5.f);
+  self->camera.position = vec3s_from_1f(self->grid.dimSize * 0.5f + 5.f);
 
   self->light = lightCreateDefault();
 

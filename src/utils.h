@@ -171,10 +171,13 @@ CGLM_INLINE ivec3s ivec3s_max(ivec3s a, ivec3s b) {
   }};
 }
 
-CGLM_INLINE ivec3s ivec3s_fromi(int a)     { return (ivec3s){{a, a, a}}; }
-CGLM_INLINE ivec3s ivec3s_fromzu(size_t a) { return (ivec3s){{a, a, a}}; }
+CGLM_INLINE ivec3s ivec3s_from_1i(int a)    { return (ivec3s){{a, a, a}}; }
+CGLM_INLINE ivec3s ivec3s_from_zu(size_t a) { return (ivec3s){{a, a, a}}; }
 
-CGLM_INLINE vec3s vec3s_fromf(float a)      { return (vec3s){{a, a, a}}; }
+CGLM_INLINE vec2s vec2s_from_1f(float a)          { return (vec2s){{a, a}}; }
+CGLM_INLINE vec2s vec2s_from_2f(float a, float b) { return (vec2s){{a, b}}; }
+
+CGLM_INLINE vec3s vec3s_from_1f(float a)    { return (vec3s){{a, a, a}}; }
 CGLM_INLINE vec3s vec3s_from_vec2s(vec2s a) { return (vec3s){{a.x, a.y, 0.f}}; }
 
 CGLM_INLINE vec4s vec4s_from_vec3s(vec3s a) { return (vec4s){{a.x, a.y, a.z, 0.f}}; }

@@ -7,7 +7,7 @@
 #include "cglm/struct/vec2.h"
 #include "core/camera.h"
 #include "core/light.h"
-#include "core/text/text.h"
+#include "core/text/text_stream.h"
 #include "core/window.h"
 #include "glad/gl.h"
 #include "renderer/gl/mesh/mesh.h"
@@ -16,24 +16,27 @@
 #include "sim/ant.h"
 #include "sim/grid.h"
 #include "texture/textureCubemap.h"
+#include "utils.h"
 
-#define NUM_TEXTS 5
+#define GL_API_VERSION_MAJOR 4
+#define GL_API_VERSION_MINOR 6
 
-typedef struct TextGL {
-  Text text;
+typedef struct TextInfo {
+  TextStream textStream;
   MeshArrays mesh;
   Shader* shader;
-} TextGL;
+  vec2s posRenderer;
+  vec2s posFps;
+  vec2s posSteps;
+  vec2s posActiveVoxels;
+  vec2s posStepsPerFrame;
+  vec2s posStates;
+} TextInfo;
 
 typedef struct GUI {
   Font font;
-  Texture2D texAtlasMinecraft;
-  TextGL* textFps;
-  TextGL* textSteps;
-  TextGL* textActiveVoxels;
-  TextGL* textStepsPerFrame;
-  TextGL* textStates;
-  TextGL texts[NUM_TEXTS];
+  Texture2D texFontAtlasMinecraft;
+  TextInfo textInfo;
 } GUI;
 
 typedef struct RendererGL {
@@ -60,51 +63,45 @@ static void gl_createGui(RendererGL* self) {
     .pixels = self->gui.font.atlasBuf,
   };
 
-  self->gui.texAtlasMinecraft = texture2D_createFromMemory(&atlasDesc, &atlasImg);
+  self->gui.texFontAtlasMinecraft = texture2D_createFromMemory(&atlasDesc, &atlasImg);
 
-  for (u32 i = 0; i < NUM_TEXTS; i++) {
-    MeshData meshData = {0};
-    meshData.verticesSize = sizeof(VertexPT) * TEXT_MAX_VERTICES;
-    meshData.layout = PT_LAYOUT;
-
-    self->gui.texts[i].text = text_create(&self->gui.font, "0");
-    self->gui.texts[i].mesh = meshArrays_create(&meshData, GL_DYNAMIC_DRAW);
-    self->gui.texts[i].shader = &self->shaderText;
-  }
-
-  self->gui.textFps           = &self->gui.texts[0];
-  self->gui.textSteps         = &self->gui.texts[1];
-  self->gui.textActiveVoxels  = &self->gui.texts[2];
-  self->gui.textStepsPerFrame = &self->gui.texts[3];
-  self->gui.textStates        = &self->gui.texts[4];
+  MeshData meshData = {0};
+  meshData.verticesSize = TEXT_MAX_VERTICES * sizeof(VertexPT);
+  meshData.layout = PT_LAYOUT;
 
   vec2s winSize = windowGetSizef(self->base.window);
-  self->gui.textFps->text.pos = glms_vec2_mul(winSize, (vec2s){{0.975f, 0.97f}});
-  self->gui.textSteps->text.pos = glms_vec2_mul(winSize, (vec2s){{0.005f, 0.97f}});
+  TextInfo* textInfo = &self->gui.textInfo;
+  vec2s textOffset = vec2s_from_2f(0.f, -40.f);
 
-  text_setPosUnderOther(&self->gui.textActiveVoxels->text, &self->gui.textSteps->text, (vec2s){{0.f, -20.f}});
-  text_setPosUnderOther(&self->gui.textStepsPerFrame->text, &self->gui.textActiveVoxels->text, (vec2s){{0.f, -20.f}});
-  text_setPosUnderOther(&self->gui.textStates->text, &self->gui.textStepsPerFrame->text, (vec2s){{0.f, -20.f}});
+  textInfo->textStream = textStream_create(&self->gui.font);
+  textInfo->mesh       = meshArrays_create(&meshData, GL_DYNAMIC_DRAW);
+  textInfo->shader     = &self->shaderText;
+
+  textInfo->posFps   = glms_vec2_mul(winSize, vec2s_from_2f(0.975f, 0.97f));
+  textInfo->posRenderer = glms_vec2_mul(winSize, vec2s_from_2f(0.005f, 0.97f));
+  textInfo->posSteps         = glms_vec2_add(textInfo->posRenderer, textOffset);
+  textInfo->posActiveVoxels  = glms_vec2_add(textInfo->posSteps, textOffset);
+  textInfo->posStepsPerFrame = glms_vec2_add(textInfo->posActiveVoxels, textOffset);
+  textInfo->posStates        = glms_vec2_add(textInfo->posStepsPerFrame, textOffset);
 }
 
 static void gl_updateGui(RendererGL* self, const FrameData* frameData) {
-  text_setTexti(&self->gui.textFps->text, (int)(1.f / frameData->dt));
-  text_setTextFmt(&self->gui.textSteps->text, "Steps: %zu", frameData->ant->steps);
-  text_setTextFmt(&self->gui.textActiveVoxels->text, "Voxels: %zu", frameData->grid->activeVoxels);
-  text_setTextFmt(&self->gui.textStepsPerFrame->text, "Speed: x%zu", frameData->ant->stepsPerFrame);
-  text_setTextFmt(&self->gui.textStates->text, "States: %d / %d", frameData->ant->activeStates, ANT_MAX_STATES);
+  TextInfo* textInfo = &self->gui.textInfo;
+  textStream_newFrame(&textInfo->textStream);
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posFps,           "%d",              (int)(1.f / frameData->dt));
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posRenderer,      "OpenGL %d.%d",    GL_API_VERSION_MAJOR, GL_API_VERSION_MINOR);
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posSteps,         "Steps: %zu",      frameData->ant->steps);
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posActiveVoxels,  "Voxels: %zu",     frameData->grid->activeVoxels);
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posStepsPerFrame, "Speed: x%zu",     frameData->ant->stepsPerFrame);
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posStates,        "States: %d / %d", frameData->ant->activeStates, ANT_MAX_STATES);
 
-  for (u32 i = 0; i < NUM_TEXTS; i++) {
-    TextGL* text = &self->gui.texts[i];
+  MeshData meshData = {
+    .vertices = (float*)textInfo->textStream.vertices,
+    .verticesSize = textInfo->textStream.activeVertices * sizeof(VertexPT),
+    .layout = PT_LAYOUT,
+  };
 
-    MeshData meshData = {
-      .vertices = (float*)text->text.vertices,
-      .verticesSize = text->text.activeVertices * sizeof(VertexPT),
-      .layout = PT_LAYOUT,
-    };
-
-    meshArrays_updateBufferVBO(&self->gui.texts[i].mesh, &meshData, 0);
-  }
+  meshArrays_updateBufferVBO(&self->gui.textInfo.mesh, &meshData, 0);
 }
 
 static void gl_drawGui(RendererGL* self) {
@@ -112,24 +109,20 @@ static void gl_drawGui(RendererGL* self) {
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-  for (u32 i = 0; i < NUM_TEXTS; i++) {
-    TextGL* text = &self->gui.texts[i];
-    shader_setUniform3f(text->shader, "u_color", text->text.color.raw);
-    shader_setUniform3f(text->shader, "u_colorOutline", text->text.colorOutline.raw);
-    glBindTextureUnit(0, self->gui.texAtlasMinecraft);
+  TextInfo* textInfo = &self->gui.textInfo;
+  shader_setUniform3f(&self->shaderText, "u_color", textInfo->textStream.color.raw);
+  shader_setUniform3f(&self->shaderText, "u_colorOutline", textInfo->textStream.colorOutline.raw);
+  glBindTextureUnit(0, self->gui.texFontAtlasMinecraft);
 
-    meshArrays_draw(&text->mesh, text->shader);
-  }
+  meshArrays_draw(&textInfo->mesh, &self->shaderText);
 
   glDepthMask(GL_TRUE);
   glDisable(GL_BLEND);
 }
 
 static void gl_deleteGui(RendererGL* self) {
-  for (u32 i = 0; i < NUM_TEXTS; i++)
-    meshArrays_delete(&self->gui.texts[i].mesh);
-
-  texture2D_delete(&self->gui.texAtlasMinecraft);
+  meshArrays_delete(&self->gui.textInfo.mesh);
+  texture2D_delete(&self->gui.texFontAtlasMinecraft);
   font_delete(&self->gui.font);
 }
 
@@ -273,8 +266,8 @@ static const RendererVTable VTABLE_GL = {
 
 RendererBase* createRenderer_gl(int width, int height) {
   glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, GL_API_VERSION_MAJOR);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, GL_API_VERSION_MINOR);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
   GLFWwindow* window = glfwCreateWindow(width, height, "MyProgram", NULL, NULL);

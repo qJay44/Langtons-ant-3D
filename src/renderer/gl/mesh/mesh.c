@@ -18,6 +18,7 @@ static void linkAttributes(GLuint vao, const MeshData* data, size_t elementSize,
   }
 }
 
+// Maybe create a storage version (glNamedBufferStorage)
 MeshArrays meshArrays_create(const MeshData* data, GLenum usage) {
   assert(data->layout.count);
 
