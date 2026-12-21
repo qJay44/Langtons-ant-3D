@@ -112,7 +112,7 @@ static void vk_createPipelines(RendererVK* self) {
   };
 
   self->pipelineScreen = pipelineScreen_create(&pipelineDesc);
-  self->pipelineText = pipelineText_create(&pipelineDesc, &self->pipelineTextPushConstants);
+  self->pipelineText = pipelineText_create(&pipelineDesc);
   LOG_DEBUG("Created Screen and Text pipelines");
 }
 

@@ -23,7 +23,7 @@ void main() {
   float outlineMask = smoothstep(outlineThreshold - edgeSmoothing, outlineThreshold + edgeSmoothing, sdf);
 
   vec3 col = mix(push.colorOutline.rgb, push.color.rgb, textMask);
-  col = pow(col, vec3(2.2f));
+  col = pow(col, vec3(2.2f)); // Maybe make a UNORM surface format and apply gamma only in voxel shader
 
   FragColor = vec4(col, outlineMask);
 }

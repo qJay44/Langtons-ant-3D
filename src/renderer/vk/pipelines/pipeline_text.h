@@ -19,10 +19,10 @@ typedef struct PipelineText {
 typedef struct PipelineTextPushConstants {
   mat4s proj;
   vec4s color;        // ignore .w
-  vec4s outlineColor; // ignore .w
+  vec4s colorOutline; // ignore .w
 } PipelineTextPushConstants;
 
-PipelineText pipelineText_create(const PipelineDescriptor* desc, const PipelineTextPushConstants* push);
+PipelineText pipelineText_create(const PipelineDescriptor* desc);
 void pipelineText_bind(PipelineText* self, VkCommandBuffer cmdBuf, const PipelineTextPushConstants* push);
 void pipelineText_updateDescriptorSets(PipelineText* self, Texture* texFontAtlas);
 void pipelineText_destroy(PipelineText* self);

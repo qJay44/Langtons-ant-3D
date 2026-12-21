@@ -145,7 +145,6 @@ static void Core_createInstance(Core* self, const char* appName) {
   for (u32 i = 0; i < glfwExtensionsCount; i++)
     extensions[nextExtensionIdx++] = glfwExtensions[i];
 
-  extensions[nextExtensionIdx++] = VK_KHR_SURFACE_EXTENSION_NAME;
   if (ENABLED_VALIDION_LAYERS)
     extensions[nextExtensionIdx++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
 
@@ -709,7 +708,7 @@ static void Core_destroyDebugMessageCallback(Core* self) {
 
 static void Core_destroyInstance(Core* self) {
   vkDestroyInstance(self->instance, NULL);
-  LOG_DEBUG("Destroyed debug messenger");
+  LOG_DEBUG("Destroyed instance");
 }
 
 Core* core_create(const char* appName, GLFWwindow *window) {
@@ -941,34 +940,29 @@ void core_beginDynamicRendering(
   bool useColor = imageView != VK_NULL_HANDLE;
   bool useDepth = depthView != VK_NULL_HANDLE;
 
-  VkRenderingAttachmentInfoKHR colorAttachment = {0};
-  VkRenderingAttachmentInfoKHR depthAttachment = {0};
+  VkRenderingAttachmentInfoKHR colorAttachment = {
+    .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR,
+    .imageView = imageView,
+    .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+    .resolveMode = VK_RESOLVE_MODE_NONE,
+    .resolveImageView = VK_NULL_HANDLE,
+    .resolveImageLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    .loadOp = clearColor ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
+    .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+    .clearValue = clearColor ? *clearColor : (VkClearValue){{{0}}},
+  };
 
-  if (useColor)
-    colorAttachment = (VkRenderingAttachmentInfoKHR){
-      .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR,
-      .imageView = imageView,
-      .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-      .resolveMode = VK_RESOLVE_MODE_NONE,
-      .resolveImageView = VK_NULL_HANDLE,
-      .resolveImageLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-      .loadOp = clearColor ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
-      .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-      .clearValue = clearColor ? *clearColor : (VkClearValue){},
-    };
-
-  if (useDepth)
-    depthAttachment = (VkRenderingAttachmentInfoKHR){
-      .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR,
-      .imageView = depthView,
-      .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-      .resolveMode = VK_RESOLVE_MODE_NONE,
-      .resolveImageView = VK_NULL_HANDLE,
-      .resolveImageLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-      .loadOp = clearDepth ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
-      .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-      .clearValue = clearDepth ? *clearDepth : (VkClearValue){},
-    };
+  VkRenderingAttachmentInfoKHR depthAttachment = {
+    .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR,
+    .imageView = depthView,
+    .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+    .resolveMode = VK_RESOLVE_MODE_NONE,
+    .resolveImageView = VK_NULL_HANDLE,
+    .resolveImageLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    .loadOp = clearDepth ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
+    .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+    .clearValue = clearDepth ? *clearDepth : (VkClearValue){{{0}}},
+  };
 
   VkRenderingInfoKHR renderingInfo = {
     .sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR,

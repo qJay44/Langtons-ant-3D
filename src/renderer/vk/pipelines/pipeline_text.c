@@ -44,34 +44,19 @@ static void PipelineText_allocateDescriptorSets(
   LOG_DEBUG_VERBOSE("Allocated Text Pipeline descriptor sets");
 }
 
-static void PipelineText_createPipeline(PipelineText* self, const PipelineDescriptor* desc, const PipelineTextPushConstants* push) {
-  VkSpecializationMapEntry specMapEntry = {
-    .constantID = 0,
-    .offset = 0,
-    .size = sizeof(PipelineTextPushConstants),
-  };
-
-  VkSpecializationInfo specInfo = {
-    .mapEntryCount = 1,
-    .pMapEntries = &specMapEntry,
-    .dataSize = sizeof(PipelineTextPushConstants),
-    .pData = push,
-  };
-
+static void PipelineText_createPipeline(PipelineText* self, const PipelineDescriptor* desc) {
   VkPipelineShaderStageCreateInfo shaderStageInfos[2] = {
     (VkPipelineShaderStageCreateInfo){
       .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
       .stage = VK_SHADER_STAGE_VERTEX_BIT,
       .module = self->vs,
       .pName = "main",
-      .pSpecializationInfo = &specInfo,
     },
     (VkPipelineShaderStageCreateInfo){
       .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
       .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
       .module = self->fs,
       .pName = "main",
-      .pSpecializationInfo = &specInfo,
     },
   };
 
@@ -236,7 +221,7 @@ void pipelineText_updateDescriptorSets_Textures(PipelineText* self, Texture* tex
   free(writeDescriptorSets);
 }
 
-PipelineText pipelineText_create(const PipelineDescriptor* desc, const PipelineTextPushConstants* push) {
+PipelineText pipelineText_create(const PipelineDescriptor* desc) {
   PipelineText self = {0};
   self.numImages = desc->core->numSwapchainImages;
   self.device = desc->core->device;
@@ -246,7 +231,7 @@ PipelineText pipelineText_create(const PipelineDescriptor* desc, const PipelineT
 
   PipelineText_createDescriptorSetLayouts(&self, desc->core);
   PipelineText_allocateDescriptorSets(&self, &self.descSetTexture, 1, 0);
-  PipelineText_createPipeline(&self, desc, push);
+  PipelineText_createPipeline(&self, desc);
 
   return self;
 }
