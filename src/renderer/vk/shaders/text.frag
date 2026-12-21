@@ -4,22 +4,26 @@ layout(location = 0) out vec4 FragColor;
 
 layout(location = 0) in vec2 v_uv;
 
-layout(binding = 0) uniform sampler2D u_texTextAtlas;
+layout(push_constant) uniform Constants {
+  mat4 proj;
+  vec4 color;
+  vec4 colorOutline;
+} push;
 
-uniform vec3 u_color;
-uniform vec3 u_colorOutline;
+layout(set = 0, binding = 0) uniform sampler2D u_texFontAtlas;
 
 void main() {
   const float textThreshold = 0.5f; // basically a threshold where letter starts
   float outlineThreshold = 0.35f; // basically a threshold where outline starts, decrease to make thicker
 
-  float sdf = texture(u_texTextAtlas, v_uv).r;
+  float sdf = texture(u_texFontAtlas, v_uv).r;
   float edgeSmoothing = fwidth(sdf);
 
   float textMask = smoothstep(textThreshold - edgeSmoothing, textThreshold + edgeSmoothing, sdf);
   float outlineMask = smoothstep(outlineThreshold - edgeSmoothing, outlineThreshold + edgeSmoothing, sdf);
 
-  vec3 col = mix(u_colorOutline, u_color, textMask);
+  vec3 col = mix(push.colorOutline.rgb, push.color.rgb, textMask);
+  col = pow(col, vec3(2.2f));
 
   FragColor = vec4(col, outlineMask);
 }

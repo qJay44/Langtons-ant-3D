@@ -712,7 +712,7 @@ static void Core_destroyInstance(Core* self) {
   LOG_DEBUG("Destroyed debug messenger");
 }
 
-Core* core_create(const char *appName, GLFWwindow *window) {
+Core* core_create(const char* appName, GLFWwindow *window) {
   Core* self = malloc(sizeof(Core));
   self->window = window;
 
@@ -869,6 +869,8 @@ VkDescriptorSetLayout core_createDescriptorSetLayout(Core* self, const VkDescrip
 
 void core_createTextureFromData(Core* self, const TextureDescriptor* desc) {
   u32 mipLevels = Core_createTextureImageFromData(self, desc);
+  if (!desc->genMipmaps)
+    mipLevels = 1;
 
   desc->tex->baseImage.imageView = wrappersVk_createImageView(self->device, mipLevels, desc);
   desc->tex->sampler = wrappersVk_createTextureSampler(self->device, desc);

@@ -14,7 +14,6 @@
 #include "renderer/gl/texture/texture2D.h"
 #include "renderer/gl/texture/texture3D.h"
 #include "sim/ant.h"
-#include "sim/grid.h"
 #include "texture/textureCubemap.h"
 #include "utils.h"
 
@@ -35,7 +34,7 @@ typedef struct TextInfo {
 
 typedef struct GUI {
   Font font;
-  Texture2D texFontAtlasMinecraft;
+  Texture2D texFontAtlas;
   TextInfo textInfo;
 } GUI;
 
@@ -63,21 +62,21 @@ static void gl_createGui(RendererGL* self) {
     .pixels = self->gui.font.atlasBuf,
   };
 
-  self->gui.texFontAtlasMinecraft = texture2D_createFromMemory(&atlasDesc, &atlasImg);
+  self->gui.texFontAtlas = texture2D_createFromMemory(&atlasDesc, &atlasImg);
 
   MeshData meshData = {0};
   meshData.verticesSize = TEXT_MAX_VERTICES * sizeof(VertexPT);
   meshData.layout = PT_LAYOUT;
 
   vec2s winSize = windowGetSizef(self->base.window);
-  TextInfo* textInfo = &self->gui.textInfo;
   vec2s textOffset = vec2s_from_2f(0.f, -40.f);
+  TextInfo* textInfo = &self->gui.textInfo;
 
   textInfo->textStream = textStream_create(&self->gui.font);
   textInfo->mesh       = meshArrays_create(&meshData, GL_DYNAMIC_DRAW);
   textInfo->shader     = &self->shaderText;
 
-  textInfo->posFps   = glms_vec2_mul(winSize, vec2s_from_2f(0.975f, 0.97f));
+  textInfo->posFps      = glms_vec2_mul(winSize, vec2s_from_2f(0.975f, 0.97f));
   textInfo->posRenderer = glms_vec2_mul(winSize, vec2s_from_2f(0.005f, 0.97f));
   textInfo->posSteps         = glms_vec2_add(textInfo->posRenderer, textOffset);
   textInfo->posActiveVoxels  = glms_vec2_add(textInfo->posSteps, textOffset);
@@ -112,7 +111,7 @@ static void gl_drawGui(RendererGL* self) {
   TextInfo* textInfo = &self->gui.textInfo;
   shader_setUniform3f(&self->shaderText, "u_color", textInfo->textStream.color.raw);
   shader_setUniform3f(&self->shaderText, "u_colorOutline", textInfo->textStream.colorOutline.raw);
-  glBindTextureUnit(0, self->gui.texFontAtlasMinecraft);
+  glBindTextureUnit(0, self->gui.texFontAtlas);
 
   meshArrays_draw(&textInfo->mesh, &self->shaderText);
 
@@ -122,7 +121,7 @@ static void gl_drawGui(RendererGL* self) {
 
 static void gl_deleteGui(RendererGL* self) {
   meshArrays_delete(&self->gui.textInfo.mesh);
-  texture2D_delete(&self->gui.texFontAtlasMinecraft);
+  texture2D_delete(&self->gui.texFontAtlas);
   font_delete(&self->gui.font);
 }
 

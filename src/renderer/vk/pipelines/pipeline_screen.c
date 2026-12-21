@@ -1,8 +1,8 @@
 #include "pipeline_screen.h"
 
-#include "core/core.h"
-#include "shader.h"
-#include "renderer/vk/utils_vk.h"
+#include "../core/core.h"
+#include "../shader.h"
+#include "../utils_vk.h"
 
 enum BindingSet0 {
   BindingSet0_ubo,
@@ -319,6 +319,6 @@ void pipelineScreen_destroy(PipelineScreen* self) {
   vkDestroyShaderModule(self->device, self->fs, NULL);
 
   free(self->descSetsUBO);
-  LOG_DEBUG_VERBOSE("Destroyed pipeline");
+  LOG_DEBUG_VERBOSE("Destroyed Screen pipeline");
 }
 

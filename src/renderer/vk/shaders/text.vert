@@ -7,6 +7,8 @@ layout(location = 0) out vec2 v_uv;
 
 layout(push_constant) uniform Constants {
   mat4 proj;
+  vec4 color;
+  vec4 colorOutline;
 } push;
 
 void main() {

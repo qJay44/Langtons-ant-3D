@@ -1,10 +1,9 @@
 #ifndef PIPELINE_SCREEN_H
 #define PIPELINE_SCREEN_H
 
-#include <vulkan/vulkan_core.h>
 #include "pipeline_descriptor.h"
-#include "core/texture.h"
-#include "core/buffer_and_memory.h"
+#include "../core/texture.h"
+#include "../core/buffer_and_memory.h"
 
 typedef struct PipelineScreen {
   u32 numImages;

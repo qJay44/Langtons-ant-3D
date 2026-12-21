@@ -23,6 +23,7 @@ typedef struct TextureDescriptor {
   VkSamplerAddressMode addressMode;
   const void* pixels;
   bool isCubemap;
+  bool genMipmaps;
 } TextureDescriptor;
 
 Texture texture_create(Core* core);

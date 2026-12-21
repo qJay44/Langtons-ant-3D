@@ -1,13 +1,27 @@
 #include "renderer_vk.h"
 
+#include "cglm/struct/cam.h"
+#include "cglm/struct/vec2.h"
+#include "cglm/struct/vec4.h"
 #include "core/camera.h"
 #include "core/core.h" // Another core folder...
 #include "core/light.h"
-#include "core/vertex.h"
-#include "core/text/font.h"
-#include "renderer/vk/pipeline_screen.h"
-#include "renderer/vk/utils_vk.h"
-#include "renderer/vk/wrappers_vk.h"
+#include "core/text/text_stream.h"
+#include "pipelines/pipeline_screen.h"
+#include "pipelines/pipeline_text.h"
+#include "sim/ant.h"
+#include "utils_vk.h"
+#include "wrappers_vk.h"
+
+typedef struct TextInfo {
+  TextStream textStream;
+  vec2s posRenderer;
+  vec2s posFps;
+  vec2s posSteps;
+  vec2s posActiveVoxels;
+  vec2s posStepsPerFrame;
+  vec2s posStates;
+} TextInfo;
 
 typedef struct UpdateInfo {
   const void* dataStart;
@@ -25,47 +39,57 @@ typedef struct RendererVK {
   u32 numImages;
   VkDescriptorPool descriptorPool;
   PipelineScreen pipelineScreen;
+  PipelineText pipelineText;
+  PipelineTextPushConstants pipelineTextPushConstants;
   BufferAndMemory* uniformBuffers;
-  Font fontMinecraft;
+  Font font;
   Texture textureGrid; // Has dedicated create and destroy functions
   Texture textureSkybox;
-  Texture textureAtlasMinecraft;
+  Texture textureFontAtlas;
   UpdateInfo pendingUpdateInfo;
+  TextInfo textInfo;
   BufferAndMemory* stagingGridBuffers;
   BufferAndMemory* textVerticesBuffers;
+  void** textMappedVerticesBuffers;
   VkCommandBuffer* cmdBufsScreen;
-  VkCommandBuffer* cmdBufsGrid;
-  VkCommandBuffer submitList[2];
 } RendererVK;
 
 static void vk_createTextures(RendererVK* self) {
   self->textureSkybox = texture_createNamed(self->core, "Skybox");
   textureCubemap_loadFromFile(&self->textureSkybox, "res/tex/cubemaps/Cubemap_Sky_01-512x512.png");
 
-  self->fontMinecraft = font_create("res/fonts/Minecraft.otf", 22, 0);
-  self->textureAtlasMinecraft = texture_createNamed(self->core, "Minecraft atlas");
+  self->font = font_create("res/fonts/Minecraft.otf", 22, 0);
+  self->textureFontAtlas = texture_createNamed(self->core, "Font atlas");
 
   TextureDescriptor atlasDesc = {
-    .tex = &self->textureAtlasMinecraft,
+    .tex = &self->textureFontAtlas,
     .imgType = VK_IMAGE_TYPE_2D,
-    .format = VK_FORMAT_R8_UNORM,
-    .aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
     .imgExtent = {
-      .width  = self->fontMinecraft.atlasSize,
-      .height = self->fontMinecraft.atlasSize,
+      .width  = self->font.atlasSize,
+      .height = self->font.atlasSize,
       .depth  = 1
     },
-    .pixels = self->fontMinecraft.atlasBuf,
+    .format = VK_FORMAT_R8_UNORM,
+    .magFilter = VK_FILTER_LINEAR,
+    .minFilter = VK_FILTER_LINEAR,
+    .aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
+    .addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+    .pixels = self->font.atlasBuf,
   };
 
   core_createTextureFromData(self->core, &atlasDesc);
+
+  wrappersVk_beginCommandBuffer(self->core->copyCmdBuf, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
+  baseImage_transitionToNewLayout(&self->textureFontAtlas.baseImage, self->core->copyCmdBuf, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  wrappersVk_endCommandBufferErrMsg(self->core->copyCmdBuf, "Failed to transition atlas image layout");
+  core_submitCopyCommand(self->core);
 }
 
 static void vk_createDescriptorPool(RendererVK* self) {
   u32 commonCount = self->numImages;
-  u32 maxSets = commonCount + 1; // set 0: uniforms per image, set 1: textures
+  u32 maxSets = commonCount + 1 + 1; // set 0: uniforms per image, set 1: textures, set 0: font atlas texture (text pipeline)
 
-  u32 textureCount = 2; // Grid and Skybox
+  u32 textureCount = 3; // Grid and Skybox + Font atlas
   u32 uniformBufferCount = commonCount * 1; // 1 UBO per image
 
   self->descriptorPool = core_createDescriptorPool(self->core, textureCount, uniformBufferCount, maxSets);
@@ -78,23 +102,43 @@ static void vk_createPipelines(RendererVK* self) {
     .descPool = self->descriptorPool,
     .windowExtent = utilsVk_GetWindowExtent(self->base.window),
     .colorFormat = self->core->swapchainSurfaceFormat.format,
+    .depthFormat = physicalDevices_selected(&self->core->physDevices)->depthFormat,
+  };
+
+  vec2s winSize = windowGetSizef(self->base.window);
+  self->pipelineTextPushConstants = (PipelineTextPushConstants){
+    .proj = glms_ortho(0.f, winSize.x, 0.f, winSize.y, -1.f, 1.f),
+    .color = glms_vec4_one(),
   };
 
   self->pipelineScreen = pipelineScreen_create(&pipelineDesc);
-  LOG_DEBUG("Created Screen Pipeline");
+  self->pipelineText = pipelineText_create(&pipelineDesc, &self->pipelineTextPushConstants);
+  LOG_DEBUG("Created Screen and Text pipelines");
 }
 
 static void vk_createUniformBuffers(RendererVK* self) {
   self->uniformBuffers = core_createUniformBufferPerImage(self->core, sizeof(PipelineScreenUniformData));
 }
 
-static void vk_createTextVerticesBuffers(RendererVK* self) {
-  const PhysicalDevice* physDevice = physicalDevices_selected(&self->core->physDevices);
-  VkBufferUsageFlags usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-  VkMemoryPropertyFlags props = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-  VkDeviceSize size = 256 * 6 * sizeof(VertexPT);
+static void vk_createTextInfo(RendererVK* self) {
+  vec2s winSize = windowGetSizef(self->base.window);
+  vec2s textOffset = vec2s_from_2f(0.f, -40.f);
+  TextInfo* textInfo = &self->textInfo;
+  textInfo->textStream = textStream_create(&self->font);
 
-  for (u32 i = 0; i < self->numImages; i++)
+  textInfo->posFps      = glms_vec2_mul(winSize, vec2s_from_2f(0.975f, 0.97f));
+  textInfo->posRenderer = glms_vec2_mul(winSize, vec2s_from_2f(0.005f, 0.97f));
+  textInfo->posSteps         = glms_vec2_add(textInfo->posRenderer, textOffset);
+  textInfo->posActiveVoxels  = glms_vec2_add(textInfo->posSteps, textOffset);
+  textInfo->posStepsPerFrame = glms_vec2_add(textInfo->posActiveVoxels, textOffset);
+  textInfo->posStates        = glms_vec2_add(textInfo->posStepsPerFrame, textOffset);
+
+  const PhysicalDevice* physDevice = physicalDevices_selected(&self->core->physDevices);
+  VkBufferUsageFlags usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+  VkMemoryPropertyFlags props = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+  VkDeviceSize size = TEXT_MAX_VERTICES * sizeof(VertexPT);
+
+  for (u32 i = 0; i < self->numImages; i++) {
     self->textVerticesBuffers[i] = bufferAndMemory_create(
       self->device,
       &physDevice->memProps,
@@ -103,11 +147,24 @@ static void vk_createTextVerticesBuffers(RendererVK* self) {
       props
     );
 
+    VkResult res = vkMapMemory(
+      self->device,
+      self->textVerticesBuffers[i].mem,
+      0,
+      size,
+      0,
+      &self->textMappedVerticesBuffers[i]
+    );
+    CHECK_VK_RESULT(res, "Failed to map text vertices buffers");
+  }
+
+  pipelineText_updateDescriptorSets(&self->pipelineText, &self->textureFontAtlas);
+
+  LOG_DEBUG("Created text info");
 }
 
 static void vk_allocateCommandBuffers(RendererVK* self) {
   self->cmdBufsScreen = core_allocateCommandBuffersNamed(self->core, self->numImages, "Screen");
-  self->cmdBufsGrid   = core_allocateCommandBuffersNamed(self->core, self->numImages, "Grid");
 }
 
 static void vk_beginRendering(
@@ -136,9 +193,11 @@ static void vk_endRendering(RendererVK* self, VkCommandBuffer cmdBuf) {
   core_endDynamicRendering(self->core, cmdBuf);
 }
 
-static void vk_recordGridCommandBuffer(RendererVK* self, u32 imageIndex) {
-  VkCommandBuffer cmdBuf = self->cmdBufsGrid[imageIndex];
+static void vk_recordScreenCommandBuffers(RendererVK* self, u32 imageIndex) {
+  VkCommandBuffer cmdBuf = self->cmdBufsScreen[imageIndex];
   wrappersVk_beginCommandBuffer(cmdBuf, VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT);
+
+  // ----- Grid update pass -------------------------------------------------------------------------------------------------------- //
 
   baseImage_transitionToNewLayout(&self->textureGrid.baseImage,
     cmdBuf,
@@ -155,29 +214,32 @@ static void vk_recordGridCommandBuffer(RendererVK* self, u32 imageIndex) {
     cmdBuf,
     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
-  wrappersVk_endCommandBufferErrMsg(cmdBuf, "Failed to record grid command buffer");
-}
+  // ----- Render pass ------------------------------------------------------------------------------------------------------------- //
 
-static void vk_recordScreenCommandBuffers(RendererVK* self) {
-  for (u32 i = 0; i < self->numImages; i++) {
-    VkCommandBuffer cmdBuf = self->cmdBufsScreen[i];
-    wrappersVk_beginCommandBuffer(cmdBuf, VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT);
+  baseImage_transitionToNewLayout(&self->core->swapchainImages[imageIndex],
+    cmdBuf,
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
-    baseImage_transitionToNewLayout(&self->core->swapchainImages[i],
-      cmdBuf,
-      VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+  vk_beginRendering(self, cmdBuf, self->core->swapchainImages[imageIndex].imageView, NULL, true);
 
-    vk_beginRendering(self, cmdBuf, self->core->swapchainImages[i].imageView, NULL, true);
-    pipelineScreen_bind(&self->pipelineScreen, cmdBuf, i);
-    vkCmdDraw(cmdBuf, 6, 1, 0, 0);
-    vk_endRendering(self, cmdBuf);
+  pipelineScreen_bind(&self->pipelineScreen, cmdBuf, imageIndex);
+  vkCmdDraw(cmdBuf, 6, 1, 0, 0);
 
-    baseImage_transitionToNewLayout(&self->core->swapchainImages[i],
-      cmdBuf,
-      VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+  VkBuffer buffers[] = {self->textVerticesBuffers[imageIndex].buffer};
+  VkDeviceSize offsets[] = {0};
+  pipelineText_bind(&self->pipelineText, cmdBuf, &self->pipelineTextPushConstants);
+  vkCmdBindVertexBuffers(cmdBuf, 0, 1, buffers, offsets);
+  vkCmdDraw(cmdBuf, self->textInfo.textStream.activeVertices, 1, 0, 0);
 
-    wrappersVk_endCommandBufferErrMsg(cmdBuf, "Failed to record screen command buffer");
-  }
+  vk_endRendering(self, cmdBuf);
+
+  baseImage_transitionToNewLayout(&self->core->swapchainImages[imageIndex],
+    cmdBuf,
+    VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+
+  // --------------------------------------------------------------------------------------------------------------------------------- //
+
+  wrappersVk_endCommandBufferErrMsg(cmdBuf, "Failed to record screen command buffer");
 }
 
 static void vk_updateUniformBuffers(RendererVK* self, const FrameData* frameData, u32 imageIndex) {
@@ -193,9 +255,32 @@ static void vk_updateUniformBuffers(RendererVK* self, const FrameData* frameData
   bufferAndMemory_update(&self->uniformBuffers[imageIndex], self->device, &uboDesc, sizeof(PipelineScreenUniformData));
 }
 
+static void vk_updateTextInfo(RendererVK* self, const FrameData* frameData, u32 imageIndex) {
+  TextInfo* textInfo = &self->textInfo;
+
+  textStream_newFrame(&textInfo->textStream);
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posFps,           "%d",              (int)(1.f / frameData->dt));
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posRenderer,      "Vulkan %d.%d",    self->core->instanceVersion.major, self->core->instanceVersion.minor);
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posSteps,         "Steps: %zu",      frameData->ant->steps);
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posActiveVoxels,  "Voxels: %zu",     frameData->grid->activeVoxels);
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posStepsPerFrame, "Speed: x%zu",     frameData->ant->stepsPerFrame);
+  textStream_addTextFmt(&textInfo->textStream, textInfo->posStates,        "States: %d / %d", frameData->ant->activeStates, ANT_MAX_STATES);
+
+  memcpy(
+    self->textMappedVerticesBuffers[imageIndex],
+    textInfo->textStream.vertices,
+    textInfo->textStream.activeVertices * sizeof(textInfo->textStream.vertices[0])
+  );
+}
+
 static void vk_freeCommandBuffers(RendererVK* self) {
   core_freeCommandBuffers(self->core, self->cmdBufsScreen, self->numImages);
-  core_freeCommandBuffers(self->core, self->cmdBufsGrid, self->numImages);
+}
+
+static void vk_destroyTextInfo(RendererVK* self) {
+  for (u32 i = 0; i < self->numImages; i++)
+    bufferAndMemory_destroy(&self->textVerticesBuffers[i], self->device);
+  LOG_DEBUG("Destroyed text info");
 }
 
 static void vk_destroyUniformBuffers(RendererVK* self) {
@@ -207,6 +292,7 @@ static void vk_destroyUniformBuffers(RendererVK* self) {
 
 static void vk_destroyPipeline(RendererVK* self) {
   pipelineScreen_destroy(&self->pipelineScreen);
+  pipelineText_destroy(&self->pipelineText);
   LOG_DEBUG("Destroyed Screen Pipeline");
 }
 
@@ -217,8 +303,8 @@ static void vk_destroyDescriptorPool(RendererVK* self) {
 
 static void vk_destroyTextures(RendererVK* self) {
   texture_destroy(&self->textureSkybox);
-  texture_destroy(&self->textureAtlasMinecraft);
-  font_delete(&self->fontMinecraft);
+  texture_destroy(&self->textureFontAtlas);
+  font_delete(&self->font);
 }
 
 static void RendererVK_Init(RendererBase* renderer) {
@@ -229,12 +315,13 @@ static void RendererVK_Init(RendererBase* renderer) {
   self->queue = self->core->queue;
   self->numImages = self->core->numSwapchainImages;
   self->textVerticesBuffers = malloc(self->numImages * sizeof(self->textVerticesBuffers[0]));
+  self->textMappedVerticesBuffers = malloc(self->numImages * sizeof(self->textMappedVerticesBuffers[0]));
 
   vk_createTextures(self);
   vk_createDescriptorPool(self);
   vk_createPipelines(self);
   vk_createUniformBuffers(self);
-  vk_createTextVerticesBuffers(self);
+  vk_createTextInfo(self);
 
   vk_allocateCommandBuffers(self);
 
@@ -300,7 +387,6 @@ static void RendererVK_CreateGrid(RendererBase* renderer, int dimSize) {
   core_submitCopyCommand(self->core);
 
   pipelineScreen_updateDescriptorSets(&self->pipelineScreen, self->uniformBuffers, &self->textureGrid, &self->textureSkybox);
-  vk_recordScreenCommandBuffers(self);
 
   LOG_DEBUG("Created grid");
 }
@@ -335,16 +421,20 @@ static void RendererVK_BeginFrame(RendererBase* renderer, const FrameData* frame
 
   u32 imageIndex = queue_acquireNextImage(&self->queue);
 
+  // ----- Updates ----------------------------------------------------------------------------------------------------------------- //
+
   bufferAndMemory_update(&self->stagingGridBuffers[imageIndex], self->device, self->pendingUpdateInfo.dataStart, self->pendingUpdateInfo.dataSize);
-
+  vk_updateTextInfo(self, frameData, imageIndex);
   vk_updateUniformBuffers(self, frameData, imageIndex);
-  vk_recordGridCommandBuffer(self, imageIndex); // Need to record everytime since region changes every frame
 
-  self->submitList[0] = self->cmdBufsGrid[imageIndex];
-  self->submitList[1] = self->cmdBufsScreen[imageIndex];
+  vk_recordScreenCommandBuffers(self, imageIndex);
 
-  queue_submitAsync(&self->queue, self->submitList, 2, imageIndex);
+  // ----- Present (Draw) ---------------------------------------------------------------------------------------------------------- //
+
+  queue_submitAsync(&self->queue, &self->cmdBufsScreen[imageIndex], 1, imageIndex);
   queue_present(&self->queue, imageIndex);
+
+  // --------------------------------------------------------------------------------------------------------------------------------- //
 }
 
 static void RendererVK_EndFrame(RendererBase* renderer) {
@@ -355,11 +445,16 @@ static void RendererVK_Destroy(RendererBase* renderer) {
   LOG_DEBUG("---------------------------------------- Destroying Vulkan renderer ----------------------------------------");
   RendererVK* self = (RendererVK*)renderer;
 
-  for (u32 i = 0; i < self->numImages; i++)
+  vkDeviceWaitIdle(self->device);
+
+  for (u32 i = 0; i < self->numImages; i++) {
     bufferAndMemory_destroy(&self->stagingGridBuffers[i], self->device);
+    vkUnmapMemory(self->device, self->textVerticesBuffers[i].mem);
+  }
 
   vk_freeCommandBuffers(self);
 
+  vk_destroyTextInfo(self);
   vk_destroyTextures(self);
   vk_destroyUniformBuffers(self);
   vk_destroyPipeline(self);
@@ -369,6 +464,7 @@ static void RendererVK_Destroy(RendererBase* renderer) {
   free(self->core);
   free(self->stagingGridBuffers);
   free(self->textVerticesBuffers);
+  free(self->textMappedVerticesBuffers);
 
   LOG_DEBUG("Destroyed Vulkan renderer");
 }

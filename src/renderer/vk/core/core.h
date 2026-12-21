@@ -86,8 +86,7 @@ void core_endDynamicRendering(Core* self, VkCommandBuffer cmdBuf);
 
 void core_destroy(Core* self);
 
-void _core_setObjectName(
-    Core* self, VkObjectType objType, u64 objHandle, const char* name);
+void _core_setObjectName(Core* self, VkObjectType objType, u64 objHandle, const char* name);
 
 #define CORE_SET_OBJECT_NAME(core, type, handle, name)                         \
   _core_setObjectName((core), (type), (u64)(uintptr_t)(handle), (name))

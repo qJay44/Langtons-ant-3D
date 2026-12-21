@@ -44,6 +44,7 @@ u32 utilsVk_GetBytesPerTexFormat(VkFormat format) {
     case VK_FORMAT_R8G8B8A8_UNORM:
     case VK_FORMAT_R8G8B8A8_SNORM:
     case VK_FORMAT_R8G8B8A8_SRGB : return 4;
+    case VK_FORMAT_R8_SNORM:
     case VK_FORMAT_R8_UNORM: return 1;
     default:
       LOG_ERRORf("Unexpected format [%s]", string_VkFormat(format));
