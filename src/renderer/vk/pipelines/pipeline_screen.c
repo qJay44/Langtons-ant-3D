@@ -1,7 +1,6 @@
 #include "pipeline_screen.h"
 
 #include "../core/core.h"
-#include "../shader.h"
 #include "../utils_vk.h"
 
 enum BindingSet0 {
@@ -15,7 +14,7 @@ enum BindingSet1 {
   BindingSet1_BindingSet1Num
 };
 
-static void PipelineScreen_createDescriptorSetLayouts(PipelineScreen* self, Core* core) {
+void pipelineScreen_CreateDescriptorSetLayouts(Core* core, VkDescriptorSetLayout* descSetLayouts) {
   VkDescriptorSetLayoutBinding layoutBindingsSet0[1] = {
     (VkDescriptorSetLayoutBinding){
       .binding = BindingSet0_ubo,
@@ -40,13 +39,14 @@ static void PipelineScreen_createDescriptorSetLayouts(PipelineScreen* self, Core
     }
   };
 
-  self->descSetLayouts[0] = core_createDescriptorSetLayout(core, layoutBindingsSet0, 1);
-  self->descSetLayouts[1] = core_createDescriptorSetLayout(core, layoutBindingsSet1, 2);
+  descSetLayouts[0] = core_createDescriptorSetLayout(core, layoutBindingsSet0, BindingSet0_BindingSet0Num);
+  descSetLayouts[1] = core_createDescriptorSetLayout(core, layoutBindingsSet1, BindingSet1_BindingSet1Num);
   LOG_DEBUG_VERBOSE("Created Screen Pipeline set layouts");
 }
 
-static void PipelineScreen_allocateDescriptorSets(
+void pipelineScreen_allocateDescriptorSets(
   PipelineScreen* self,
+  VkDescriptorSetLayout* descSetLayouts,
   VkDescriptorSet* descSets,
   u32 numDescSets,
   u32 descSetLayoutIdx
@@ -54,7 +54,7 @@ static void PipelineScreen_allocateDescriptorSets(
   VkDescriptorSetLayout* layouts = malloc(numDescSets * sizeof(VkDescriptorSetLayout));
 
   for (u32 i = 0; i < numDescSets; i++)
-    layouts[i] = self->descSetLayouts[descSetLayoutIdx];
+    layouts[i] = descSetLayouts[descSetLayoutIdx];
 
   VkDescriptorSetAllocateInfo allocInfo = {
     .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
@@ -70,19 +70,39 @@ static void PipelineScreen_allocateDescriptorSets(
   LOG_DEBUG_VERBOSE("Allocated Screen Pipeline descriptor sets");
 }
 
-static void PipelineScreen_createPipeline(PipelineScreen* self, const PipelineDescriptor* desc) {
+static void PipelineScreen_createPipeline(
+  PipelineScreen* self,
+  const PipelineDescriptor* desc,
+  VkDescriptorSetLayout* descSetLayouts,
+  u32 numDescSetLayouts,
+  VkBool32 enabledShadows
+) {
+  VkSpecializationMapEntry specMap = {
+    .constantID = 0,
+    .offset = 0,
+    .size = sizeof(enabledShadows),
+  };
+
+  VkSpecializationInfo specInfo = {
+    .mapEntryCount = 1,
+    .pMapEntries = &specMap,
+    .dataSize = sizeof(enabledShadows),
+    .pData = &enabledShadows,
+  };
+
   VkPipelineShaderStageCreateInfo shaderStageInfos[2] = {
     (VkPipelineShaderStageCreateInfo){
       .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
       .stage = VK_SHADER_STAGE_VERTEX_BIT,
-      .module = self->vs,
+      .module = desc->vs,
       .pName = "main",
     },
     (VkPipelineShaderStageCreateInfo){
       .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
       .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-      .module = self->fs,
+      .module = desc->fs,
       .pName = "main",
+      .pSpecializationInfo = &specInfo,
     },
   };
 
@@ -161,8 +181,8 @@ static void PipelineScreen_createPipeline(PipelineScreen* self, const PipelineDe
 
   VkPipelineLayoutCreateInfo layoutInfo = {
     .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-    .setLayoutCount = 2,
-    .pSetLayouts = self->descSetLayouts,
+    .setLayoutCount = numDescSetLayouts,
+    .pSetLayouts = descSetLayouts,
   };
 
   VkResult res = vkCreatePipelineLayout(self->device, &layoutInfo, NULL, &self->pipelineLayout);
@@ -200,20 +220,20 @@ static void PipelineScreen_createPipeline(PipelineScreen* self, const PipelineDe
   LOG_DEBUG("Created graphics pipeline");
 }
 
-void pipelineScreen_updateDescriptorSets_UBO(PipelineScreen* self, BufferAndMemory* ubos) {
-  VkDescriptorBufferInfo* bufferInfoUBOs = malloc(self->numImages * sizeof(VkDescriptorBufferInfo));
+void PipelineScreen_updateDescriptorSets_UBO(PipelineScreen* self, VkDescriptorSet* descSets, u32 numDescSets, BufferAndMemory* ubos) {
+  VkDescriptorBufferInfo* bufferInfoUBOs = malloc(numDescSets * sizeof(VkDescriptorBufferInfo));
 
-  for (u32 i = 0; i < self->numImages; i++) {
+  for (u32 i = 0; i < numDescSets; i++) {
     bufferInfoUBOs[i].buffer = ubos[i].buffer;
     bufferInfoUBOs[i].offset = 0;
     bufferInfoUBOs[i].range = VK_WHOLE_SIZE;
   }
 
-  const u32 writeDescriptorSetsCount = self->numImages * BindingSet0_BindingSet0Num;
+  const u32 writeDescriptorSetsCount = numDescSets * BindingSet0_BindingSet0Num;
   VkWriteDescriptorSet* writeDescriptorSets = malloc(writeDescriptorSetsCount * sizeof(VkWriteDescriptorSet));
 
-  for (u32 i = 0, wdsIdx = 0; i < self->numImages; i++) {
-    VkDescriptorSet dstSet = self->descSetsUBO[i];
+  for (u32 i = 0, wdsIdx = 0; i < numDescSets; i++) {
+    VkDescriptorSet dstSet = descSets[i];
 
     writeDescriptorSets[wdsIdx++] = (VkWriteDescriptorSet){
       .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -232,7 +252,7 @@ void pipelineScreen_updateDescriptorSets_UBO(PipelineScreen* self, BufferAndMemo
   free(writeDescriptorSets);
 }
 
-void pipelineScreen_updateDescriptorSets_Textures(PipelineScreen* self, Texture* texGrid, Texture* texSkybox) {
+void PipelineScreen_updateDescriptorSets_Textures(PipelineScreen* self, VkDescriptorSet descSet, Texture* texGrid, Texture* texSkybox) {
   VkDescriptorImageInfo imageInfos[2] = {
     (VkDescriptorImageInfo){
       .sampler = texGrid->sampler,
@@ -252,7 +272,7 @@ void pipelineScreen_updateDescriptorSets_Textures(PipelineScreen* self, Texture*
   for (u32 i = 0, wdsIdx = 0; i < 1; i++) {
     writeDescriptorSets[wdsIdx++] = (VkWriteDescriptorSet){
       .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-      .dstSet = self->descSetTextures,
+      .dstSet = descSet,
       .dstBinding = BindingSet1_textureGrid,
       .dstArrayElement = 0,
       .descriptorCount = 1,
@@ -262,7 +282,7 @@ void pipelineScreen_updateDescriptorSets_Textures(PipelineScreen* self, Texture*
 
     writeDescriptorSets[wdsIdx++] = (VkWriteDescriptorSet){
       .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-      .dstSet = self->descSetTextures,
+      .dstSet = descSet,
       .dstBinding = BindingSet1_textureSkybox,
       .dstArrayElement = 0,
       .descriptorCount = 1,
@@ -276,49 +296,45 @@ void pipelineScreen_updateDescriptorSets_Textures(PipelineScreen* self, Texture*
   free(writeDescriptorSets);
 }
 
-PipelineScreen pipelineScreen_create(const PipelineDescriptor* desc) {
+
+PipelineScreen pipelineScreen_create(
+  const PipelineDescriptor* desc,
+  VkDescriptorSetLayout* descSetLayouts,
+  u32 numDescSetLayouts,
+  VkBool32 enabledShadows
+) {
   PipelineScreen self = {0};
   self.numImages = desc->core->numSwapchainImages;
   self.device = desc->core->device;
   self.descPool = desc->descPool;
-  self.descSetsUBO = malloc(self.numImages * sizeof(self.descSetsUBO[0]));
-  createShaderModuleFromText(&self.vs, desc->core->device, "src/renderer/vk/shaders/voxel.vert");
-  createShaderModuleFromText(&self.fs, desc->core->device, "src/renderer/vk/shaders/voxel.frag");
 
-  PipelineScreen_createDescriptorSetLayouts(&self, desc->core);
-  PipelineScreen_allocateDescriptorSets(&self, self.descSetsUBO, self.numImages, 0);
-  PipelineScreen_allocateDescriptorSets(&self, &self.descSetTextures, 1, 1);
-  PipelineScreen_createPipeline(&self, desc);
+  PipelineScreen_createPipeline(&self, desc, descSetLayouts, numDescSetLayouts, enabledShadows);
 
   return self;
 }
 
-void pipelineScreen_bind(PipelineScreen* self, VkCommandBuffer cmdBuf, u32 imageIdx) {
-  VkDescriptorSet activeDescSets[2] = {self->descSetsUBO[imageIdx], self->descSetTextures};
-  vkCmdBindPipeline(cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, self->pipeline);
-  vkCmdBindDescriptorSets(cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, self->pipelineLayout, 0, 2, activeDescSets, 0, NULL);
-}
-
 void pipelineScreen_updateDescriptorSets(
   PipelineScreen* self,
+  VkDescriptorSet* descSetsUBO,
+  u32 numDescSetsUBO,
+  VkDescriptorSet descSetTextures,
   BufferAndMemory* ubos,
   Texture* texGrid,
   Texture* texSkybox
 ) {
-  pipelineScreen_updateDescriptorSets_UBO(self, ubos);
-  pipelineScreen_updateDescriptorSets_Textures(self, texGrid, texSkybox);
+  PipelineScreen_updateDescriptorSets_UBO(self, descSetsUBO, numDescSetsUBO, ubos);
+  PipelineScreen_updateDescriptorSets_Textures(self, descSetTextures, texGrid, texSkybox);
+}
+
+void pipelineScreen_bind(PipelineScreen* self, VkDescriptorSet* descSets, u32 numDescSets, VkCommandBuffer cmdBuf) {
+  vkCmdBindPipeline(cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, self->pipeline);
+  vkCmdBindDescriptorSets(cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, self->pipelineLayout, 0, numDescSets, descSets, 0, NULL);
 }
 
 void pipelineScreen_destroy(PipelineScreen* self) {
-  for (u32 i = 0; i < 2; i++)
-    vkDestroyDescriptorSetLayout(self->device, self->descSetLayouts[i], NULL);
-
   vkDestroyPipelineLayout(self->device, self->pipelineLayout, NULL);
   vkDestroyPipeline(self->device, self->pipeline, NULL);
-  vkDestroyShaderModule(self->device, self->vs, NULL);
-  vkDestroyShaderModule(self->device, self->fs, NULL);
 
-  free(self->descSetsUBO);
   LOG_DEBUG_VERBOSE("Destroyed Screen pipeline");
 }
 

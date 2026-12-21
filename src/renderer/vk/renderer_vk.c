@@ -9,6 +9,7 @@
 #include "core/text/text_stream.h"
 #include "pipelines/pipeline_screen.h"
 #include "pipelines/pipeline_text.h"
+#include "renderer/vk/shader.h"
 #include "sim/ant.h"
 #include "utils_vk.h"
 #include "wrappers_vk.h"
@@ -31,27 +32,36 @@ typedef struct UpdateInfo {
 
 typedef struct RendererVK {
   RendererBase base;
-  u32 gridDimSize;
 
   Core* core;
   VkDevice device;
   Queue queue;
   u32 numImages;
-  VkDescriptorPool descriptorPool;
-  PipelineScreen pipelineScreen;
+
+  VkDescriptorPool descriptorPool; // Using for both pipelines
+
+  VkDescriptorSetLayout descSetLayouts[2]; // UBO, Textures
+  VkDescriptorSet* descSetsUBO;
+  VkDescriptorSet descSetTextures;
+  VkShaderModule shaderVoxelVS, shaderVoxelFS;
+  PipelineScreen pipelinesScreen[2];
+
   PipelineText pipelineText;
   PipelineTextPushConstants pipelineTextPushConstants;
+
   BufferAndMemory* uniformBuffers;
+  BufferAndMemory* stagingGridBuffers;
+  BufferAndMemory* textVerticesBuffers;
+  VkCommandBuffer* cmdBufsScreen;
+
   Font font;
   Texture textureGrid; // Has dedicated create and destroy functions
   Texture textureSkybox;
   Texture textureFontAtlas;
   UpdateInfo pendingUpdateInfo;
   TextInfo textInfo;
-  BufferAndMemory* stagingGridBuffers;
-  BufferAndMemory* textVerticesBuffers;
   void** textMappedVerticesBuffers;
-  VkCommandBuffer* cmdBufsScreen;
+  u32 gridDimSize;
 } RendererVK;
 
 static void vk_createTextures(RendererVK* self) {
@@ -87,9 +97,9 @@ static void vk_createTextures(RendererVK* self) {
 
 static void vk_createDescriptorPool(RendererVK* self) {
   u32 commonCount = self->numImages;
-  u32 maxSets = commonCount + 1 + 1; // set 0: uniforms per image, set 1: textures, set 0: font atlas texture (text pipeline)
+  u32 maxSets = (commonCount + 1) + 1; // set 0: uniforms per image, set 1: textures, set 0: font atlas texture (text pipeline)
 
-  u32 textureCount = 3; // Grid and Skybox + Font atlas
+  u32 textureCount = 1 + 1 + 1; // Grid and Skybox per pipeline, + Font atlas
   u32 uniformBufferCount = commonCount * 1; // 1 UBO per image
 
   self->descriptorPool = core_createDescriptorPool(self->core, textureCount, uniformBufferCount, maxSets);
@@ -97,12 +107,19 @@ static void vk_createDescriptorPool(RendererVK* self) {
 }
 
 static void vk_createPipelines(RendererVK* self) {
+  createShaderModuleFromText(&self->shaderVoxelVS, self->device, "src/renderer/vk/shaders/voxel.vert");
+  createShaderModuleFromText(&self->shaderVoxelFS, self->device, "src/renderer/vk/shaders/voxel.frag");
+
+  self->descSetsUBO = malloc(self->numImages * sizeof(self->descSetsUBO[0]));
+
   PipelineDescriptor pipelineDesc = {
     .core = self->core,
     .descPool = self->descriptorPool,
     .windowExtent = utilsVk_GetWindowExtent(self->base.window),
     .colorFormat = self->core->swapchainSurfaceFormat.format,
     .depthFormat = physicalDevices_selected(&self->core->physDevices)->depthFormat,
+    .vs = self->shaderVoxelVS,
+    .fs = self->shaderVoxelFS,
   };
 
   vec2s winSize = windowGetSizef(self->base.window);
@@ -111,8 +128,15 @@ static void vk_createPipelines(RendererVK* self) {
     .color = glms_vec4_one(),
   };
 
-  self->pipelineScreen = pipelineScreen_create(&pipelineDesc);
+  pipelineScreen_CreateDescriptorSetLayouts(self->core, self->descSetLayouts);
+
+  self->pipelinesScreen[0] = pipelineScreen_create(&pipelineDesc, self->descSetLayouts, 2, false);
+  self->pipelinesScreen[1] = pipelineScreen_create(&pipelineDesc, self->descSetLayouts, 2, true);
   self->pipelineText = pipelineText_create(&pipelineDesc);
+
+  pipelineScreen_allocateDescriptorSets(&self->pipelinesScreen[0], self->descSetLayouts, self->descSetsUBO, self->numImages, 0);
+  pipelineScreen_allocateDescriptorSets(&self->pipelinesScreen[1], self->descSetLayouts, &self->descSetTextures, 1, 1);
+
   LOG_DEBUG("Created Screen and Text pipelines");
 }
 
@@ -193,7 +217,7 @@ static void vk_endRendering(RendererVK* self, VkCommandBuffer cmdBuf) {
   core_endDynamicRendering(self->core, cmdBuf);
 }
 
-static void vk_recordScreenCommandBuffers(RendererVK* self, u32 imageIndex) {
+static void vk_recordScreenCommandBuffers(RendererVK* self, u32 imageIndex, bool enabledShadows) {
   VkCommandBuffer cmdBuf = self->cmdBufsScreen[imageIndex];
   wrappersVk_beginCommandBuffer(cmdBuf, VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT);
 
@@ -222,7 +246,8 @@ static void vk_recordScreenCommandBuffers(RendererVK* self, u32 imageIndex) {
 
   vk_beginRendering(self, cmdBuf, self->core->swapchainImages[imageIndex].imageView, NULL, true);
 
-  pipelineScreen_bind(&self->pipelineScreen, cmdBuf, imageIndex);
+  VkDescriptorSet activeDescSets[2] = {self->descSetsUBO[imageIndex], self->descSetTextures};
+  pipelineScreen_bind(&self->pipelinesScreen[enabledShadows], activeDescSets, 2, cmdBuf);
   vkCmdDraw(cmdBuf, 6, 1, 0, 0);
 
   VkBuffer buffers[] = {self->textVerticesBuffers[imageIndex].buffer};
@@ -249,7 +274,6 @@ static void vk_updateUniformBuffers(RendererVK* self, const FrameData* frameData
     .lightColor = vec4s_from_vec3s(frameData->light->color),
     .camPos = vec4s_from_vec3s(frameData->cam->position),
     .dimSize = self->gridDimSize,
-    .enabledShadows = frameData->enabledShadows,
   };
 
   bufferAndMemory_update(&self->uniformBuffers[imageIndex], self->device, &uboDesc, sizeof(PipelineScreenUniformData));
@@ -291,8 +315,17 @@ static void vk_destroyUniformBuffers(RendererVK* self) {
 }
 
 static void vk_destroyPipeline(RendererVK* self) {
-  pipelineScreen_destroy(&self->pipelineScreen);
+  vkDestroyShaderModule(self->device, self->shaderVoxelVS, NULL);
+  vkDestroyShaderModule(self->device, self->shaderVoxelFS, NULL);
+
+  for (u32 i = 0; i < 2; i++)
+    vkDestroyDescriptorSetLayout(self->device, self->descSetLayouts[i], NULL);
+
+  pipelineScreen_destroy(&self->pipelinesScreen[0]);
+  pipelineScreen_destroy(&self->pipelinesScreen[1]);
   pipelineText_destroy(&self->pipelineText);
+
+  free(self->descSetsUBO);
   LOG_DEBUG("Destroyed Screen Pipeline");
 }
 
@@ -386,7 +419,17 @@ static void RendererVK_CreateGrid(RendererBase* renderer, int dimSize) {
   wrappersVk_endCommandBufferErrMsg(self->core->copyCmdBuf, "Failed to transition grid image layout");
   core_submitCopyCommand(self->core);
 
-  pipelineScreen_updateDescriptorSets(&self->pipelineScreen, self->uniformBuffers, &self->textureGrid, &self->textureSkybox);
+  pipelineScreen_updateDescriptorSets(
+    &self->pipelinesScreen[0],
+    self->descSetsUBO,
+    self->numImages,
+    self->descSetTextures,
+    self->uniformBuffers,
+    &self->textureGrid,
+    &self->textureSkybox
+  );
+
+  // pipelineScreen_updateDescriptorSets(&self->pipelinesScreen[1], self->uniformBuffers, &self->textureGrid, &self->textureSkybox);
 
   LOG_DEBUG("Created grid");
 }
@@ -427,7 +470,7 @@ static void RendererVK_BeginFrame(RendererBase* renderer, const FrameData* frame
   vk_updateTextInfo(self, frameData, imageIndex);
   vk_updateUniformBuffers(self, frameData, imageIndex);
 
-  vk_recordScreenCommandBuffers(self, imageIndex);
+  vk_recordScreenCommandBuffers(self, imageIndex, frameData->enabledShadows);
 
   // ----- Present (Draw) ---------------------------------------------------------------------------------------------------------- //
 

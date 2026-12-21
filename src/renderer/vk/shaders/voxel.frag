@@ -1,5 +1,7 @@
 #version 460 core
 
+layout(constant_id = 0) const bool ENABLED_SHADOWS = false;
+
 layout(location = 0) out vec4 FragColor;
 
 layout(location = 0) in vec3 v_rayDir;
@@ -10,7 +12,6 @@ layout(set = 0, binding = 0) readonly uniform GlobalBuffer {
   vec4 lightColor;
   vec4 camPos;
   uint dimSize;
-  uint enabledShadows;
 } ubo_global;
 
 layout(set = 1, binding = 0) uniform usampler3D u_texGrid;
@@ -262,7 +263,7 @@ void main() {
     float diffuse = max(0.f, dot(info.normal, ubo_global.lightDir.xyz));
     float shadow = 1.f;
 
-    if (ubo_global.enabledShadows == 1u) {
+    if (ENABLED_SHADOWS) {
       shadow = calcShadow(shadowOrigin, 50.f);
       // shadow = clamp(0.f, 1.f, info.dist); // Also adds some AO
     }

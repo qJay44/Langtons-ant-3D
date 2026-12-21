@@ -11,11 +11,6 @@ typedef struct PipelineScreen {
   VkDescriptorPool descPool; // shared, don't destroy
   VkPipelineLayout pipelineLayout;
   VkPipeline pipeline;
-  VkDescriptorSetLayout descSetLayouts[2]; // UBO, Textures
-  VkDescriptorSet* descSetsUBO;
-  VkDescriptorSet descSetTextures;
-  VkShaderModule vs;
-  VkShaderModule fs;
 } PipelineScreen;
 
 typedef struct PipelineScreenUniformData {
@@ -24,12 +19,42 @@ typedef struct PipelineScreenUniformData {
   vec4s lightColor; // ignore .w
   vec4s camPos;     // ignore .w
   u32 dimSize;
-  u32 enabledShadows;
 } PipelineScreenUniformData;
 
-PipelineScreen pipelineScreen_create(const PipelineDescriptor* desc);
-void pipelineScreen_bind(PipelineScreen* self, VkCommandBuffer cmdBuf, u32 imageIdx);
-void pipelineScreen_updateDescriptorSets(PipelineScreen* self, BufferAndMemory* ubos, Texture* texGrid, Texture* texSkybox);
+void pipelineScreen_CreateDescriptorSetLayouts(Core* core, VkDescriptorSetLayout* descSetLayouts);
+
+void pipelineScreen_allocateDescriptorSets(
+  PipelineScreen* self,
+  VkDescriptorSetLayout* descSetLayouts,
+  VkDescriptorSet* descSets,
+  u32 numDescSets,
+  u32 descSetLayoutIdx
+);
+
+PipelineScreen pipelineScreen_create(
+  const PipelineDescriptor* desc,
+  VkDescriptorSetLayout* descSetLayouts,
+  u32 numDescSetLayouts,
+  VkBool32 enabledShadows
+);
+
+void pipelineScreen_updateDescriptorSets(
+  PipelineScreen* self,
+  VkDescriptorSet* descSetsUBO,
+  u32 numDescSetsUBO,
+  VkDescriptorSet descSetTextures,
+  BufferAndMemory* ubos,
+  Texture* texGrid,
+  Texture* texSkybox
+);
+
+void pipelineScreen_bind(
+  PipelineScreen* self,
+  VkDescriptorSet* descSets,
+  u32 numDescSets,
+  VkCommandBuffer cmdBuf
+);
+
 void pipelineScreen_destroy(PipelineScreen* self);
 
 #endif

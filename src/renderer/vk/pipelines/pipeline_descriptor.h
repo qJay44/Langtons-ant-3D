@@ -11,6 +11,7 @@ typedef struct PipelineDescriptor {
   VkExtent2D windowExtent;
   VkFormat colorFormat;
   VkFormat depthFormat;
+  VkShaderModule vs, fs;
 } PipelineDescriptor;
 
 #endif
