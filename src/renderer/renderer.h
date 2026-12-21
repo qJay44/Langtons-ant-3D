@@ -24,8 +24,9 @@ typedef struct FrameData {
 
 typedef struct RendererVTable {
   void (*init)(RendererBase* renderer);
+  void (*onResize)(RendererBase* renderer);
   void (*createGrid)(RendererBase* renderer, int dimSize);
-  void (*updateGrid)(RendererBase* renderer, ivec3s min, ivec3s max, const void* gridBuffer); // TODO: change to u8
+  void (*updateGrid)(RendererBase* renderer, ivec3s min, ivec3s max, const u8* gridBuffer);
   void (*deleteGrid)(RendererBase* renderer);
   void (*beginFrame)(RendererBase* renderer, const FrameData* frameData);
   void (*endFrame)(RendererBase* renderer);
@@ -38,8 +39,9 @@ struct RendererBase {
 };
 
 static inline void rendererInit(RendererBase* renderer)                                                       { renderer->vptr->init(renderer);}
+static inline void rendererOnResize(RendererBase* renderer)                                                   { renderer->vptr->onResize(renderer);}
 static inline void rendererCreateGrid(RendererBase* renderer, int dimSize)                                    { renderer->vptr->createGrid(renderer, dimSize);}
-static inline void rendererUpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max, const void* gridBuffer) { renderer->vptr->updateGrid(renderer, min, max, gridBuffer);}
+static inline void rendererUpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max, const u8* gridBuffer)   { renderer->vptr->updateGrid(renderer, min, max, gridBuffer);}
 static inline void rendererDeleteGrid(RendererBase* renderer)                                                 { renderer->vptr->deleteGrid(renderer);}
 static inline void rendererBeginFrame(RendererBase* renderer, const FrameData* frameData)                     { renderer->vptr->beginFrame(renderer, frameData);}
 static inline void rendererEndFrame(RendererBase* renderer)                                                   { renderer->vptr->endFrame(renderer);}

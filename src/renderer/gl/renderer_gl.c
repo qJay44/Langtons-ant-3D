@@ -40,6 +40,7 @@ typedef struct GUI {
 
 typedef struct RendererGL {
   RendererBase base;
+  bool framebufferResized;
   VAO vaoScreen;
   Texture3D textureGrid;
   int gridDimSize;
@@ -128,7 +129,6 @@ static void gl_deleteGui(RendererGL* self) {
 static void RendererGL_Init(RendererBase* renderer) {
   RendererGL* self = (RendererGL*)renderer;
 
-  vec2s winSize = windowGetSizef(renderer->window);
 
   if (!gladLoadGL((GLADloadfunc)glfwGetProcAddress))
     LOG_ERROR("Failed to initialize GLAD");
@@ -146,13 +146,33 @@ static void RendererGL_Init(RendererBase* renderer) {
   glDisable(GL_DEPTH_TEST);
   glDisable(GL_CULL_FACE);
 
-  glViewport(0, 0, winSize.x, winSize.y);
-
-  // No resize
+  vec2s winSize = windowGetSizef(renderer->window);
   mat4s proj = glms_ortho(0.f, winSize.x, 0.f, winSize.y, -1.f, 1.f);
   shader_setUniformMat4f(&self->shaderText, "u_proj", proj.raw);
+  glViewport(0, 0, winSize.x, winSize.y);
 
-  LOG_DEBUG("initialized OpenGL renderer");
+  LOG_DEBUG("Initialized OpenGL renderer");
+}
+
+static void RendererGL_OnResize(RendererBase* renderer) {
+  RendererGL* self = (RendererGL*)renderer;
+  self->framebufferResized = true;
+
+  vec2s winSize = windowGetSizef(renderer->window);
+  mat4s proj = glms_ortho(0.f, winSize.x, 0.f, winSize.y, -1.f, 1.f);
+  shader_setUniformMat4f(&self->shaderText, "u_proj", proj.raw);
+  glViewport(0, 0, winSize.x, winSize.y);
+
+  vec2s textOffset = vec2s_from_2f(0.f, -40.f);
+  TextInfo* textInfo = &self->gui.textInfo;
+  textInfo->posFps      = glms_vec2_mul(winSize, vec2s_from_2f(0.975f, 0.97f));
+  textInfo->posRenderer = glms_vec2_mul(winSize, vec2s_from_2f(0.005f, 0.97f));
+  textInfo->posSteps         = glms_vec2_add(textInfo->posRenderer, textOffset);
+  textInfo->posActiveVoxels  = glms_vec2_add(textInfo->posSteps, textOffset);
+  textInfo->posStepsPerFrame = glms_vec2_add(textInfo->posActiveVoxels, textOffset);
+  textInfo->posStates        = glms_vec2_add(textInfo->posStepsPerFrame, textOffset);
+
+  LOG_DEBUG("OpenGL resize callback");
 }
 
 static void RendererGL_CreateGrid(RendererBase* renderer, int dimSize) {
@@ -175,7 +195,7 @@ static void RendererGL_CreateGrid(RendererBase* renderer, int dimSize) {
   self->gridDimSize = dimSize;
 }
 
-static void RendererGL_UpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max, const void* gridBuffer) {
+static void RendererGL_UpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max, const u8* gridBuffer) {
   RendererGL* self = (RendererGL*)renderer;
   GLuint width  = (max.x - min.x) + 1;
   GLuint height = (max.y - min.y) + 1;
@@ -207,6 +227,20 @@ static void RendererGL_BeginFrame(RendererBase* renderer, const FrameData* frame
   RendererGL* self = (RendererGL*)renderer;
 
   // ----- Updates ----------------------------------------------------------------------------------------------------------------- //
+
+  if (self->framebufferResized) {
+
+    int width = 0, height = 0;
+    glfwGetFramebufferSize(self->base.window, &width, &height);
+
+    while (!width || !height) {
+      glfwWaitEvents();
+      glfwGetFramebufferSize(self->base.window, &width, &height);
+    }
+
+    glViewport(0, 0, width, height);
+    self->framebufferResized = false;
+  }
 
   gl_updateGui(self, frameData);
 
@@ -255,6 +289,7 @@ static void RendererGL_Destroy(RendererBase* renderer) {
 
 static const RendererVTable VTABLE_GL = {
   .init       = RendererGL_Init,
+  .onResize   = RendererGL_OnResize,
   .createGrid = RendererGL_CreateGrid,
   .updateGrid = RendererGL_UpdateGrid,
   .deleteGrid = RendererGL_DeleteGrid,
@@ -264,7 +299,7 @@ static const RendererVTable VTABLE_GL = {
 };
 
 RendererBase* createRenderer_gl(int width, int height) {
-  glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+  glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, GL_API_VERSION_MAJOR);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, GL_API_VERSION_MINOR);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);

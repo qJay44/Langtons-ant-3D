@@ -36,21 +36,17 @@ Queue queue_create(VkDevice device, VkSwapchainKHR swapchain, u32 queueFamily, u
   return self;
 }
 
-u32 queue_acquireNextImage(Queue* self) {
+VkResult queue_acquireNextImage(Queue* self, u32* outImageIndex) {
   vkWaitForFences(self->device, 1, &self->inFlightFences[self->frameIndex], VK_TRUE, UINT64_MAX);
 
-  u32 imageIndex = 0;
-  VkResult res = vkAcquireNextImageKHR(
+  return vkAcquireNextImageKHR(
     self->device,
     self->swapchain,
     UINT64_MAX,
     self->imageAvailableSems[self->frameIndex],
     VK_NULL_HANDLE,
-    &imageIndex
+    outImageIndex
   );
-  CHECK_VK_RESULT(res, "vkAcquireNextImageKHR");
-
-  return imageIndex;
 }
 
 void queue_submitSync(Queue* self, VkCommandBuffer cmdBuf) {
@@ -88,7 +84,7 @@ void queue_submitAsync(Queue* self, VkCommandBuffer* cmdBufs, u32 numCmdBufs, u3
   CHECK_VK_RESULT(res, "vkQueueSubmit");
 }
 
-void queue_present(Queue* self, u32 imageIndex) {
+VkResult queue_present(Queue* self, u32 imageIndex) {
   VkPresentInfoKHR presentInfo = {
     .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
     .waitSemaphoreCount = 1,
@@ -98,10 +94,9 @@ void queue_present(Queue* self, u32 imageIndex) {
     .pImageIndices = &imageIndex,
   };
 
-  VkResult res = vkQueuePresentKHR(self->queue, &presentInfo);
-  CHECK_VK_RESULT(res, "vkQueuePresentKHR");
-
   self->frameIndex = (self->frameIndex + 1) % MAX_FRAMES_IN_FLIGHT;
+
+  return vkQueuePresentKHR(self->queue, &presentInfo);
 }
 
 void queue_waitIdle(Queue* self) {

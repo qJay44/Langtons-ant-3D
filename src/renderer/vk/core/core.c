@@ -974,12 +974,60 @@ void core_beginDynamicRendering(
     .pStencilAttachment = NULL,
   };
 
+  VkExtent2D winExtent = utilsVk_GetWindowExtent(self->window);
+
+  VkViewport viewport = {
+    .x = 0.f,
+    .y = (float)(winExtent.height),
+    .width = (float)(winExtent.width),
+    .height = -(float)(winExtent.height),
+    .minDepth = 0.f,
+    .maxDepth = 1.f,
+  };
+
+  VkRect2D scissor = {
+    .offset = {0},
+    .extent = winExtent,
+  };
+
   vkCmdBeginRendering(cmdBuf, &renderingInfo);
+  vkCmdSetViewport(cmdBuf, 0, 1, &viewport);
+  vkCmdSetScissor(cmdBuf, 0, 1, &scissor);
 }
 
 void core_endDynamicRendering(Core* self, VkCommandBuffer cmdBuf) {
   (void)self,
   vkCmdEndRendering(cmdBuf);
+}
+
+void core_recreateSwapchain(Core* self) {
+  int width = 0, height = 0;
+  glfwGetFramebufferSize(self->window, &width, &height);
+
+  while (!width || !height) {
+    glfwWaitEvents();
+    glfwGetFramebufferSize(self->window, &width, &height);
+  }
+
+  VkExtent2D extent = {
+    .width = width,
+    .height = height,
+  };
+
+  u32 prevNumImages = self->numSwapchainImages;
+
+  vkDeviceWaitIdle(self->device);
+
+  LOG_DEBUG("---------------------------------------- Vulkan Swapchian recreation ---------------------------------------");
+
+  Core_destroySwapchain(self);
+  Core_createSwapchain(self, extent);
+
+  Core_destroyQueue(self);
+  Core_createQueue(self);
+
+  if (prevNumImages != self->numSwapchainImages)
+    LOG_ERRORf("Previous number of images [%u] is different from the new one [%u].\nNow go reallocate everything related to the number of images", prevNumImages, self->numSwapchainImages);
 }
 
 void core_destroy(Core *self) {

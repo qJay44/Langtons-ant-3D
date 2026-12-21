@@ -18,11 +18,11 @@ typedef struct Queue {
 } Queue;
 
 Queue queue_create(VkDevice device, VkSwapchainKHR swapchain, u32 queueFamily, u32 queueIndex, u32 numImages);
-u32 queue_acquireNextImage(Queue* self);
+VkResult queue_acquireNextImage(Queue* self, u32* outImageIndex);
 
 void queue_submitSync(Queue* self, VkCommandBuffer cmdBuf);
 void queue_submitAsync(Queue* self, VkCommandBuffer* cmdBufs, u32 numCmdBufs, u32 imageIndex);
-void queue_present(Queue* self, u32 imageIndex);
+VkResult queue_present(Queue* self, u32 imageIndex);
 void queue_waitIdle(Queue* self);
 void queue_destroy(Queue* self);
 

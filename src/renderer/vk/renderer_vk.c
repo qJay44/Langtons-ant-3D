@@ -37,6 +37,7 @@ typedef struct RendererVK {
   VkDevice device;
   Queue queue;
   u32 numImages;
+  bool framebufferResized;
 
   VkDescriptorPool descriptorPool; // Using for both pipelines
 
@@ -361,6 +362,12 @@ static void RendererVK_Init(RendererBase* renderer) {
   LOG_DEBUG("Initialized Vulkan renderer");
 }
 
+static void RendererVK_OnResize(RendererBase* renderer) {
+  RendererVK* self = (RendererVK*)renderer;
+  self->framebufferResized = true;
+  LOG_DEBUG("Vulkan resize callback");
+}
+
 static void RendererVK_CreateGrid(RendererBase* renderer, int dimSize) {
   RendererVK* self = (RendererVK*)renderer;
 
@@ -434,11 +441,11 @@ static void RendererVK_CreateGrid(RendererBase* renderer, int dimSize) {
   LOG_DEBUG("Created grid");
 }
 
-static void RendererVK_UpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max, const void* gridBuffer) {
+static void RendererVK_UpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max, const u8* gridBuffer) {
   RendererVK* self = (RendererVK*)renderer;
   u32 startIdx = min.x + (min.y + min.z * self->gridDimSize) * self->gridDimSize;
   u32 endIdx   = max.x + (max.y + max.z * self->gridDimSize) * self->gridDimSize;
-  const u8* dataStart = ((u8*)gridBuffer) + startIdx;
+  const u8* dataStart = gridBuffer + startIdx;
   size_t dataUpdateSize = (endIdx - startIdx + 1) * sizeof(u8);
 
   self->pendingUpdateInfo.dataStart = dataStart;
@@ -462,7 +469,36 @@ static void RendererVK_DeleteGrid(RendererBase* renderer) {
 static void RendererVK_BeginFrame(RendererBase* renderer, const FrameData* frameData) {
   RendererVK* self = (RendererVK*)renderer;
 
-  u32 imageIndex = queue_acquireNextImage(&self->queue);
+  // ----- Resize check ------------------------------------------------------------------------------------------------------------ //
+
+  u32 imageIndex;
+  VkResult acquireResult = queue_acquireNextImage(&self->queue, &imageIndex);
+
+  if (self->framebufferResized ||
+      acquireResult == VK_ERROR_OUT_OF_DATE_KHR ||
+      acquireResult == VK_SUBOPTIMAL_KHR
+  ) {
+    core_recreateSwapchain(self->core);
+    self->framebufferResized = false;
+    self->queue = self->core->queue;
+
+    vec2s winSize = windowGetSizef(self->base.window);
+    self->pipelineTextPushConstants = (PipelineTextPushConstants){
+      .proj = glms_ortho(0.f, winSize.x, 0.f, winSize.y, -1.f, 1.f),
+      .color = glms_vec4_one(),
+    };
+
+    vec2s textOffset = vec2s_from_2f(0.f, -40.f);
+    TextInfo* textInfo = &self->textInfo;
+    textInfo->posFps      = glms_vec2_mul(winSize, vec2s_from_2f(0.975f, 0.97f));
+    textInfo->posRenderer = glms_vec2_mul(winSize, vec2s_from_2f(0.005f, 0.97f));
+    textInfo->posSteps         = glms_vec2_add(textInfo->posRenderer, textOffset);
+    textInfo->posActiveVoxels  = glms_vec2_add(textInfo->posSteps, textOffset);
+    textInfo->posStepsPerFrame = glms_vec2_add(textInfo->posActiveVoxels, textOffset);
+    textInfo->posStates        = glms_vec2_add(textInfo->posStepsPerFrame, textOffset);
+
+    return;
+  }
 
   // ----- Updates ----------------------------------------------------------------------------------------------------------------- //
 
@@ -475,7 +511,10 @@ static void RendererVK_BeginFrame(RendererBase* renderer, const FrameData* frame
   // ----- Present (Draw) ---------------------------------------------------------------------------------------------------------- //
 
   queue_submitAsync(&self->queue, &self->cmdBufsScreen[imageIndex], 1, imageIndex);
-  queue_present(&self->queue, imageIndex);
+  VkResult presentResult = queue_present(&self->queue, imageIndex);
+
+  if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR)
+    self->framebufferResized = true;
 
   // --------------------------------------------------------------------------------------------------------------------------------- //
 }
@@ -514,6 +553,7 @@ static void RendererVK_Destroy(RendererBase* renderer) {
 
 static const RendererVTable VTABLE_VK = {
   .init       = RendererVK_Init,
+  .onResize   = RendererVK_OnResize,
   .createGrid = RendererVK_CreateGrid,
   .updateGrid = RendererVK_UpdateGrid,
   .deleteGrid = RendererVK_DeleteGrid,
@@ -527,7 +567,7 @@ RendererBase* createRenderer_vk(int width, int height) {
     LOG_ERROR("Current GLFW doesn't support Vulkan");
 
   glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-  glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+  glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
   GLFWwindow* window = glfwCreateWindow(width, height, "MyProgram", NULL, NULL);
   if (!window)

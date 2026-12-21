@@ -18,6 +18,11 @@ void windowCursorPosCallback(GLFWwindow* window, double x, double y) {
   appWindowCursorPosCallback(app, x, y);
 }
 
+void windowFramebufferSizeCallback(GLFWwindow* window, int width, int height) {
+  App* app = (App*)glfwGetWindowUserPointer(window);
+  appWindowFramebufferSizeCallback(app, width, height);
+}
+
 ivec2s windowGetSize(GLFWwindow* window) {
   assert(window);
   ivec2s res;
@@ -35,7 +40,7 @@ vec2s windowGetSizef(GLFWwindow* window) {
   return res;
 }
 
-vec2s  windowGetCenter(GLFWwindow* window) {
+vec2s windowGetCenter(GLFWwindow* window) {
   return glms_vec2_scale(windowGetSizef(window), 0.5f);
 }
 

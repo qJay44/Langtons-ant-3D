@@ -52,6 +52,7 @@ App* appCreate(int width, int height, RendererBackend rendererBackend) {
   glfwSetWindowUserPointer(renderer->window, self);
   glfwSetKeyCallback(renderer->window, windowKeyCallback);
   glfwSetCursorPosCallback(renderer->window, windowCursorPosCallback);
+  glfwSetFramebufferSizeCallback(renderer->window, windowFramebufferSizeCallback);
   glfwSetInputMode(renderer->window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
   self->renderer = renderer;
@@ -114,6 +115,13 @@ void appWindowCursorPosCallback(App* self, double x, double y) {
 
   vec2s winCenter = windowGetCenter(self->window);
   glfwSetCursorPos(self->window, winCenter.x, winCenter.y);
+}
+
+void appWindowFramebufferSizeCallback(App* self, int width, int height) {
+  (void)width;
+  (void)height;
+  rendererOnResize(self->renderer);
+  cameraSetPerspectiveProjection(&self->camera, glm_rad(60.f), windowGetAspectRatio(self->window), 0.1f, 100.f);
 }
 
 void appRender(App* self) {

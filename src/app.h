@@ -23,6 +23,7 @@ typedef struct {
 App* appCreate(int width, int height, RendererBackend rendererBackend);
 void appWindowKeyCallback(App* self, int key, int scancode, int action, int mods);
 void appWindowCursorPosCallback(App* self, double x, double y);
+void appWindowFramebufferSizeCallback(App* self, int width, int height);
 void appRender(App* self);
 void appDestroy(App* self);
 

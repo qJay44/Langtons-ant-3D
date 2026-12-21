@@ -83,6 +83,7 @@ void core_beginDynamicRendering(
 );
 
 void core_endDynamicRendering(Core* self, VkCommandBuffer cmdBuf);
+void core_recreateSwapchain(Core* self);
 
 void core_destroy(Core* self);
 

@@ -116,26 +116,10 @@ static void PipelineScreen_createPipeline(
     .primitiveRestartEnable = VK_FALSE,
   };
 
-  VkViewport viewport = {
-    .x = 0.f,
-    .y = (float)(desc->windowExtent.height),
-    .width = (float)(desc->windowExtent.width),
-    .height = -(float)(desc->windowExtent.height),
-    .minDepth = 0.f,
-    .maxDepth = 1.f,
-  };
-
-  VkRect2D scissor = {
-    .offset = {0},
-    .extent = desc->windowExtent,
-  };
-
   VkPipelineViewportStateCreateInfo viewportStateInfo = {
     .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
     .viewportCount = 1,
-    .pViewports = &viewport,
     .scissorCount = 1,
-    .pScissors = &scissor,
   };
 
   VkPipelineRasterizationStateCreateInfo rasterStateInfo = {
@@ -197,6 +181,17 @@ static void PipelineScreen_createPipeline(
     .stencilAttachmentFormat = VK_FORMAT_UNDEFINED,
   };
 
+  VkDynamicState dynamicStates[2] = {
+    VK_DYNAMIC_STATE_VIEWPORT,
+    VK_DYNAMIC_STATE_SCISSOR,
+  };
+
+  VkPipelineDynamicStateCreateInfo dynamicInfo = {
+    .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+    .dynamicStateCount = 2,
+    .pDynamicStates = dynamicStates,
+  };
+
   VkGraphicsPipelineCreateInfo pipelineInfo = {
     .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
     .pNext = &renderingInfo,
@@ -209,6 +204,7 @@ static void PipelineScreen_createPipeline(
     .pMultisampleState   = &multisampleStateInfo,
     .pDepthStencilState  = &depthStencilStateInfo,
     .pColorBlendState    = &blendStateInfo,
+    .pDynamicState       = &dynamicInfo,
     .layout = self->pipelineLayout,
     .subpass = 0,
     .basePipelineHandle = VK_NULL_HANDLE,
