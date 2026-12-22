@@ -45,11 +45,11 @@ Examples:
 | **glslang**  | GLSL compiling tools |
 
 #### Manual libs (configured via `.env.cmake`)
-| Library | Description | Path
+| Library | Description | Path |
 | :--- | :--- | :--- |
-| 📦 **[GLAD](https://github.com/dav1dde/glad)** | OpenGL Loader Generator | `$ENV{HOME}/Libs/glad`
-| 📦 **[cglm v0.9.6](https://github.com/recp/cglm)** | Optimized 3D Math Library for C | `$ENV{HOME}/Libs/cglm-0.9.6`
-| 📦 **[stb_ds.h & stb_image.h](https://github.com/nothings/stb)** | Simple hashmap and image loading | `$ENV{HOME}/Libs/stb`
+| 📦 **[GLAD](https://github.com/dav1dde/glad)** | OpenGL Loader Generator | `$ENV{HOME}/Libs/glad` |
+| 📦 **[cglm v0.9.6](https://github.com/recp/cglm)** | Optimized 3D Math Library for C | `$ENV{HOME}/Libs/cglm-0.9.6` |
+| 📦 **[stb_ds.h & stb_image.h](https://github.com/nothings/stb)** | Simple hashmap and image loading | `$ENV{HOME}/Libs/stb` |
 
 ---
 
