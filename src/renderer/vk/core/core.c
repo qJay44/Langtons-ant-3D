@@ -90,7 +90,7 @@ static u32 ChooseNumImages(const VkSurfaceCapabilitiesKHR* capabilities) {
 
 static VkPresentModeKHR ChoosePresentMode(const VkPresentModeKHR* presentModes, u32 numPresentModes) {
   for (u32 i = 0; i < numPresentModes; i++)
-    if (presentModes[i] == VK_PRESENT_MODE_MAILBOX_KHR)
+    if (presentModes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR)
       return presentModes[i];
   return VK_PRESENT_MODE_FIFO_KHR; // Always supported
 }

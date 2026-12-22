@@ -436,8 +436,6 @@ static void RendererVK_CreateGrid(RendererBase* renderer, int dimSize) {
     &self->textureSkybox
   );
 
-  // pipelineScreen_updateDescriptorSets(&self->pipelinesScreen[1], self->uniformBuffers, &self->textureGrid, &self->textureSkybox);
-
   LOG_DEBUG("Created grid");
 }
 

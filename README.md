@@ -10,14 +10,32 @@ C implementation of **[Langton's ant](https://en.wikipedia.org/wiki/Langton%27s_
 
 ---
 
-### 🚀 Prerequisites
+### Prerequisites
 * CMake 3.21
 * C99 compiler (GCC / Clang)
-* OpenGL drivers (4.6, Core)
+* OpenGL (4.5+, Core)
+* Vulkan 1.2+
 
 ---
 
-### 🛠️ Dependencies & Paths
+### Launch
+
+`debug.sh` - Debug build
+`release.sh` - Relase build
+
+`--opengl` - Launch with OpenGL backend
+`--vulkan` - Launch with Vulkan backend
+
+Examples:
+
+```bash
+./debug.sh --vulkan
+./release.sh --opengl
+```
+
+---
+
+### Dependencies & Paths
 
 #### System libs (configured via CMake)
 
@@ -35,13 +53,13 @@ C implementation of **[Langton's ant](https://en.wikipedia.org/wiki/Langton%27s_
 
 ---
 
-### 🎨 Assets & Credits
+### Assets & Credits
 
 These runtime assets are located in the `res/` directory.
 
-#### 🔤 Fonts
+#### Fonts
 * **[Minecraft Font](https://github.com/IdreesInc/Minecraft-Font/blob/main/Minecraft.otf)** — Used for HUD text elements. (License: OFL-1.1)
 
-#### 🖼️ Textures
+#### Textures
 * **[Skyboxes](https://screamingbrainstudios.itch.io/cloudy-skyboxes-pack)** -- (License: Public Domain (CC0))
 

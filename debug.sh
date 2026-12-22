@@ -5,5 +5,5 @@ cmake -S . -B Build/Debug -D CMAKE_EXPORT_COMPILE_COMMANDS=ON -D CMAKE_BUILD_TYP
 cmake --build Build/Debug --config Debug -j
 ln -sf Build/Debug/compile_commands.json .
 mkdir -p Build/spv
-./Build/Debug/Run/MyProject
+./Build/Debug/Run/MyProject "$1"
 
