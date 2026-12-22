@@ -19,8 +19,7 @@ C implementation of **[Langton's ant](https://en.wikipedia.org/wiki/Langton%27s_
 ---
 
 ### Launch
-
-`debug.sh`   - Debug  build \
+`debug.sh` &nbsp;&nbsp;&nbsp; - Debug  build \
 `release.sh` - Relase build
 
 `--opengl` - Launch with OpenGL backend \
@@ -38,20 +37,19 @@ Examples:
 ### Dependencies & Paths
 
 #### System libs (configured via CMake)
-
-* **GLFW3**    -- Window creation and input handling
-* **Freetype** -- Font rendering engine
-* Vulkan   -- Vulkan
-* glslang  -- GLSL compiling tools
+| Library | Description |
+| :--- | :--- |
+| **GLFW3**    | Window creation and input handling |
+| **Freetype** | Font rendering engine |
+| **Vulkan**   | Vulkan |
+| **glslang**  | GLSL compiling tools |
 
 #### Manual libs (configured via `.env.cmake`)
-
-* 📦 **[GLAD](https://github.com/dav1dde/glad)** — OpenGL Loader Generator
-  * Path: `$ENV{HOME}/Libs/glad`
-* 📦 **[cglm v0.9.6](https://github.com/recp/cglm)** — Optimized 3D Math Library for C
-  * Path: `$ENV{HOME}/Libs/cglm-0.9.6`
-* 📦 **[stb_ds.h & stb_image.h](https://github.com/nothings/stb)** — Simple hashmap and image loading
-  * Path: `$ENV{HOME}/Libs/stb`
+| Library | Description | Path
+| :--- | :--- | :--- |
+| 📦 **[GLAD](https://github.com/dav1dde/glad)** | OpenGL Loader Generator | `$ENV{HOME}/Libs/glad`
+| 📦 **[cglm v0.9.6](https://github.com/recp/cglm)** | Optimized 3D Math Library for C | `$ENV{HOME}/Libs/cglm-0.9.6`
+| 📦 **[stb_ds.h & stb_image.h](https://github.com/nothings/stb)** | Simple hashmap and image loading | `$ENV{HOME}/Libs/stb`
 
 ---
 
