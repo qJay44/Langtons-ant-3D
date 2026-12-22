@@ -50,6 +50,54 @@ typedef struct RendererGL {
   GUI gui;
 } RendererGL;
 
+#ifndef NDEBUG
+
+static void GLAPIENTRY MessageCallback(
+  GLenum source,
+  GLenum type,
+  GLuint id,
+  GLenum severity,
+  GLsizei length,
+  const GLchar* message,
+  const void* userParam
+) {
+  bool stop = true;
+
+  switch (source) {
+    case GL_DEBUG_SOURCE_SHADER_COMPILER:
+      return; // Handled by the Shader class itself
+  }
+
+  // Suppress annoying SIMD32 callback (drastical changes between loads)
+  if (type == GL_DEBUG_TYPE_PERFORMANCE) {
+    stop = false;
+  }
+
+  if (stop) {
+    _LOG_PRINTf(_LOG_CLR_LIGHT_RED, "OpenGL",
+      "source = 0x%x, id = 0x%x type = 0x%x, severity = 0x%x, message = %s",
+      source,
+      id,
+      type,
+      severity,
+      message);
+    exit(EXIT_FAILURE);
+  } else {
+    _LOG_PRINTf(_LOG_CLR_LIGHT_YELLOW, "OpenGL",
+      "source = 0x%x, id = 0x%x type = 0x%x, severity = 0x%x, message = %s",
+      source,
+      id,
+      type,
+      severity,
+      message);
+  }
+
+  (void)length;
+  (void)userParam;
+}
+
+#endif
+
 static void gl_createGui(RendererGL* self) {
   self->gui.font = font_create("res/fonts/Minecraft.otf", 22, 0);
 
@@ -129,9 +177,15 @@ static void gl_deleteGui(RendererGL* self) {
 static void RendererGL_Init(RendererBase* renderer) {
   RendererGL* self = (RendererGL*)renderer;
 
-
   if (!gladLoadGL((GLADloadfunc)glfwGetProcAddress))
     LOG_ERROR("Failed to initialize GLAD");
+
+#ifndef NDEBUG
+  glEnable(GL_DEBUG_OUTPUT);
+  glDebugMessageCallback(MessageCallback, 0);
+#else
+  glDisable(GL_DEBUG_OUTPUT);
+#endif
 
   vao_create(&self->vaoScreen, 1);
   self->shaderVoxel = shader_create("voxel.vert", "voxel.frag", NULL);
@@ -210,7 +264,7 @@ static void RendererGL_UpdateGrid(RendererBase* renderer, ivec3s min, ivec3s max
 
   glTextureSubImage3D(self->textureGrid, 0, min.x, min.y, min.z, width, height, depth, GL_RED_INTEGER, GL_UNSIGNED_BYTE, gridBuffer);
 
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 0);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
   glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0);
   glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
@@ -303,6 +357,12 @@ RendererBase* createRenderer_gl(int width, int height) {
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, GL_API_VERSION_MAJOR);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, GL_API_VERSION_MINOR);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+
+#ifdef NDEBUG
+  glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GL_FALSE);
+#else
+  glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GL_TRUE);
+#endif
 
   GLFWwindow* window = glfwCreateWindow(width, height, "MyProgram", NULL, NULL);
   if (!window)

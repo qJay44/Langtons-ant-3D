@@ -237,7 +237,7 @@ void main() {
   float intensity = 1.f;
   int maxRaySteps = 128;
 
-  for(int i = 0; i < RAY_COUNT+2; i++){
+  for(int i = 0; i < RAY_COUNT; i++){
     HitInfo info = rayMarchDDA(ray, maxRaySteps);
     float invStep = 1.f;
 
