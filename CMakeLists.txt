@@ -47,6 +47,6 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 )
 
 if (UNIX)
-  target_link_libraries(${PROJECT_NAME} PRIVATE m)
+  target_link_libraries(${PROJECT_NAME} PRIVATE m) # math library
 endif()
 

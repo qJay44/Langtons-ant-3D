@@ -1,6 +1,6 @@
 ## Description
 
-C implementation of **[Langton's ant](https://en.wikipedia.org/wiki/Langton%27s_ant)** rendered in 3D with DDA ray cast using OpenGL
+C implementation of **[Langton's ant](https://en.wikipedia.org/wiki/Langton%27s_ant)** rendered in 3D with DDA ray cast using OpenGL and Vulkan
 
  <div align="center">
    <!-- "60e1b52b0c731add9b7b8a424e374e6d67624c34" commit <video src="https://github.com/user-attachments/assets/03aa873d-d03d-45cd-8f49-07fda4857315" width="100%"></video> -->
@@ -20,10 +20,10 @@ C implementation of **[Langton's ant](https://en.wikipedia.org/wiki/Langton%27s_
 
 ### Launch
 
-`debug.sh` - Debug build
+`debug.sh`   - Debug  build \
 `release.sh` - Relase build
 
-`--opengl` - Launch with OpenGL backend
+`--opengl` - Launch with OpenGL backend \
 `--vulkan` - Launch with Vulkan backend
 
 Examples:
@@ -39,8 +39,10 @@ Examples:
 
 #### System libs (configured via CMake)
 
-* **GLFW3** -- Window creation and input handling
+* **GLFW3**    -- Window creation and input handling
 * **Freetype** -- Font rendering engine
+* Vulkan   -- Vulkan
+* glslang  -- GLSL compiling tools
 
 #### Manual libs (configured via `.env.cmake`)
 
