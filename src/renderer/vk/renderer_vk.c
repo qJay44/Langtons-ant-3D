@@ -45,7 +45,7 @@ typedef struct RendererVK {
   VkDescriptorSet* descSetsUBO;
   VkDescriptorSet descSetTextures;
   VkShaderModule shaderVoxelVS, shaderVoxelFS;
-  PipelineScreen pipelinesScreen[2];
+  PipelineScreen pipelinesScreen[2]; // Shadows enabled/disabled
 
   PipelineText pipelineText;
   PipelineTextPushConstants pipelineTextPushConstants;
@@ -100,7 +100,7 @@ static void vk_createDescriptorPool(RendererVK* self) {
   u32 commonCount = self->numImages;
   u32 maxSets = (commonCount + 1) + 1; // set 0: uniforms per image, set 1: textures, set 0: font atlas texture (text pipeline)
 
-  u32 textureCount = 1 + 1 + 1; // Grid and Skybox per pipeline, + Font atlas
+  u32 textureCount = 1 + 1 + 1; // Grid + Skybox + Font atlas
   u32 uniformBufferCount = commonCount * 1; // 1 UBO per image
 
   self->descriptorPool = core_createDescriptorPool(self->core, textureCount, uniformBufferCount, maxSets);
