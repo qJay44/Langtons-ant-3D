@@ -52,7 +52,7 @@ HitInfo rayMarchDDA(Ray ray, int maxSteps) {
 
   vec3 coordf = floor(ray.origin);
   ivec3 coord = ivec3(coordf);
-  vec3 deltaDist = abs(vec3(1.f) / ray.dir);
+  vec3 deltaDist = abs(vec3(1.f) / (ray.dir + 1e-6f));
   ivec3 stepDir = ivec3(sign(ray.dir));
 
   vec3 sideDist;
@@ -118,10 +118,10 @@ HitInfo rayMarchDDA(Ray ray, int maxSteps) {
 float calcShadow(vec3 origin, float maxDist) {
   vec3 coordf = floor(origin);
   ivec3 coord = ivec3(coordf);
-  vec3 deltaDist = abs(vec3(1.f) / u_lightDir);
+  vec3 deltaDist = abs(vec3(1.f) / (u_lightDir + 1e-6f));
   ivec3 stepDir = ivec3(sign(u_lightDir));
 
-  vec3 sideDist;
+  vec3 sideDist = vec3(0.f);
   if (u_lightDir.x < 0.f) sideDist.x = (origin.x - coordf.x) * deltaDist.x;
   else                    sideDist.x = (coordf.x + 1.f - origin.x) * deltaDist.x;
 
@@ -132,9 +132,10 @@ float calcShadow(vec3 origin, float maxDist) {
   else                    sideDist.z = (coordf.z + 1.f - origin.z) * deltaDist.z;
 
   float dist = 0.f;
+  int maxSteps = int(u_dimSize * 3);
 
   // Maybe add a uniform here
-  for(int i = 0; i < sqrt(u_dimSize); i++){
+  for(int i = 0; i < maxSteps; i++){
     if (dist > maxDist)
       return 1.f;
 
@@ -247,7 +248,7 @@ void main() {
     vec3 smoothNormal = calcBeveledNormal(info.normal, hitPos); // Use only for lighting
     vec3 albedo = stateColors[info.state - 1];
 
-    vec3 shadowOrigin = hitPos + 0.001f * info.normal;
+    vec3 shadowOrigin = hitPos + 0.0001f * info.normal;
     ivec3 inormal = ivec3(info.normal);
 
     float edge = calcVoxelEdge(hitPos);

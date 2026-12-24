@@ -56,7 +56,7 @@ HitInfo rayMarchDDA(Ray ray, int maxSteps) {
 
   vec3 coordf = floor(ray.origin);
   ivec3 coord = ivec3(coordf);
-  vec3 deltaDist = abs(vec3(1.f) / ray.dir);
+  vec3 deltaDist = abs(vec3(1.f) / (ray.dir + 1e-6f));
   ivec3 stepDir = ivec3(sign(ray.dir));
 
   vec3 sideDist;
@@ -122,7 +122,7 @@ HitInfo rayMarchDDA(Ray ray, int maxSteps) {
 float calcShadow(vec3 origin, float maxDist) {
   vec3 coordf = floor(origin);
   ivec3 coord = ivec3(coordf);
-  vec3 deltaDist = abs(vec3(1.f) / ubo_global.lightDir.xyz);
+  vec3 deltaDist = abs(vec3(1.f) / (ubo_global.lightDir.xyz + 1e-6f));
   ivec3 stepDir = ivec3(sign(ubo_global.lightDir.xyz));
 
   vec3 sideDist;

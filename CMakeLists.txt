@@ -19,6 +19,7 @@ find_package(Freetype REQUIRED)
 # ===== GLAD ====================================================== #
 
 add_library(GLAD STATIC ${GLAD_PATH}/src/gl.c)
+message(STATUS "${GLAD_PATH}")
 target_include_directories(GLAD PUBLIC ${GLAD_PATH}/include)
 
 # ===== Main ====================================================== #

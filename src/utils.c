@@ -36,10 +36,10 @@ cstr getFileName(cstr path) {
   cstr slash = strrchr(path, '/');
 
 #ifdef _WIN32
-  str backslash = strrchr(path, '/');
+  cstr backslash = strrchr(path, '/');
   if (backslash && (!slash || backslash > slash))
     slash = backslash;
-#endif /* ifdef _WIN32 */
+#endif
 
   return slash ? slash + 1 : path;
 }

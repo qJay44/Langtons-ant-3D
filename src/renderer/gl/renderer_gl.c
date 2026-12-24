@@ -73,6 +73,17 @@ static void GLAPIENTRY MessageCallback(
     stop = false;
   }
 
+  if (severity == GL_DEBUG_SEVERITY_NOTIFICATION) {
+    _LOG_PRINTf(_LOG_CLR_LIGHT_CYAN, "OpenGL",
+      "source = 0x%x, id = 0x%x type = 0x%x, severity = 0x%x, message = %s",
+      source,
+      id,
+      type,
+      severity,
+      message);
+    return;
+  }
+
   if (stop) {
     _LOG_PRINTf(_LOG_CLR_LIGHT_RED, "OpenGL",
       "source = 0x%x, id = 0x%x type = 0x%x, severity = 0x%x, message = %s",
