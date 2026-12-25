@@ -14,7 +14,7 @@ void main() {
   float outlineThreshold = 0.35f; // basically a threshold where outline starts, decrease to make thicker
 
   float sdf = texture(u_texFontAtlas, v_uv).r;
-  float edgeSmoothing = fwidth(sdf);
+  float edgeSmoothing = clamp(fwidth(sdf), 0.001f, 0.15f);
 
   float textMask = smoothstep(textThreshold - edgeSmoothing, textThreshold + edgeSmoothing, sdf);
   float outlineMask = smoothstep(outlineThreshold - edgeSmoothing, outlineThreshold + edgeSmoothing, sdf);
